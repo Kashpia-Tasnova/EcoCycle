@@ -4,38 +4,46 @@
 import { motion } from "motion/react";
 import {
   ClipboardList,
-  ClipboardCheck,
+  UserCheck,
   Truck,
+  CreditCard,
   Recycle,
 } from "lucide-react";
 
 const steps = [
   {
     number: "01",
-    title: "Submit a Collection Request",
+    title: "Request a pickup",
     description:
-      "Choose the waste categories, enter estimated quantities, and provide your pickup address and preferred time.",
+      "Choose your waste categories, enter estimated weights, and select your preferred pickup date.",
     icon: ClipboardList,
   },
   {
     number: "02",
-    title: "Review & Approval",
+    title: "Get approval",
     description:
-      "Our Admin reviews your request, approves it, and assigns an Operator to handle your collection.",
-    icon: ClipboardCheck,
+      "Our Admin reviews your request and assigns an available Operator for your collection.",
+    icon: UserCheck,
   },
   {
     number: "03",
-    title: "Pickup & Verified Weighing",
+    title: "Waste collection",
     description:
-      "Your assigned Operator confirms the pickup schedule, collects your waste, and records the actual weight.",
+      "Your Operator confirms the pickup schedule, collects your waste, and records its actual weight.",
     icon: Truck,
   },
   {
     number: "04",
-    title: "Payment & Recycling",
+    title: "Make payment",
     description:
-      "Pay the final collection fee and follow the sorting process as recyclable materials are processed responsibly.",
+      "Your final bill is calculated using the actual collected weight and the agreed category prices.",
+    icon: CreditCard,
+  },
+  {
+    number: "05",
+    title: "Recycle responsibly",
+    description:
+      "Your waste is sorted and processed. Track the recycling results through your EcoCycle account.",
     icon: Recycle,
   },
 ];
@@ -44,15 +52,15 @@ const containerVariants = {
   hidden: {},
   visible: {
     transition: {
-      staggerChildren: 0.14,
+      staggerChildren: 0.15,
     },
   },
 };
 
-const cardVariants = {
+const stepVariants = {
   hidden: {
     opacity: 0,
-    y: 30,
+    y: 25,
   },
   visible: {
     opacity: 1,
@@ -66,85 +74,105 @@ const cardVariants = {
 
 export default function HowItWorksSection() {
   return (
-    <section className="relative overflow-hidden bg-[#FAF9F4] py-16 sm:py-20 lg:py-24">
+    <section className="relative overflow-hidden bg-[#284615] py-16 sm:py-20 lg:py-24">
       {/* Background Decoration */}
-      <div className="pointer-events-none absolute -right-32 top-10 h-72 w-72 rounded-full bg-[#E9EDE2] opacity-60 blur-3xl" />
+      <div className="pointer-events-none absolute -right-32 -top-32 h-96 w-96 rounded-full border border-white/10" />
+      <div className="pointer-events-none absolute -bottom-40 -left-32 h-96 w-96 rounded-full border border-white/10" />
 
       <div className="container-main relative z-10">
         {/* Section Heading */}
         <motion.div
-          initial={{ opacity: 0, y: 22 }}
+          initial={{ opacity: 0, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.2 }}
+          viewport={{ once: true, amount: 0.3 }}
           transition={{ duration: 0.6 }}
-          className="mx-auto mb-10 max-w-[680px] text-center sm:mb-12"
+          className="mx-auto mb-16 max-w-[700px] text-center sm:mb-20"
         >
-          <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-[#C3C8BA] bg-white px-3 py-1.5">
-            <Recycle size={14} className="text-[#556349]" />
-
-            <span className="text-[11px] font-bold tracking-[0.12em] text-[#556349]">
-              SIMPLE & TRANSPARENT
+          <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-2">
+            <Recycle size={15} className="text-[#D9E8C8]" />
+            <span className="text-[11px] font-bold tracking-[0.14em] text-[#D9E8C8]">
+              SIMPLE · TRANSPARENT · RESPONSIBLE
             </span>
           </div>
 
-          <h2 className="font-heading text-3xl font-bold leading-tight tracking-tight text-[#1B1C19] sm:text-4xl lg:text-[46px]">
-            How EcoCycle{" "}
-            <span className="text-[#556349]">
-              works.
+          <h2 className="font-heading text-3xl font-bold leading-tight tracking-tight text-white sm:text-4xl lg:text-[46px]">
+            From your doorstep
+            <br className="hidden sm:block" />
+            to a{" "}
+            <span className="text-[#D9E8C8]">
+              greener future.
             </span>
           </h2>
 
-          <p className="mx-auto mt-4 max-w-[570px] text-sm leading-7 text-[#43483E] sm:text-base">
-            Getting your waste collected and recycled is simple.
-            Follow four easy steps and stay informed throughout
-            the entire process.
+          <p className="mx-auto mt-5 max-w-[570px] text-sm leading-7 text-white/75 sm:text-base">
+            Responsible waste management doesn't have to be complicated.
+            Follow five simple steps and let EcoCycle take care of the rest.
           </p>
         </motion.div>
 
-        {/* Process Cards */}
+        {/* Process Timeline */}
         <motion.div
           variants={containerVariants}
           initial="hidden"
           whileInView="visible"
           viewport={{ once: true, amount: 0.12 }}
-          className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
+          className="relative"
         >
-          {steps.map((step) => {
-            const Icon = step.icon;
+          {/* Desktop Connecting Line */}
+          <div className="absolute left-[10%] right-[10%] top-[30px] hidden h-px bg-white/25 md:block" />
 
-            return (
-              <motion.article
-                key={step.number}
-                variants={cardVariants}
-                whileHover={{ y: -4 }}
-                className="group relative flex min-h-[245px] flex-col rounded-xl border border-[#C3C8BA]/70 bg-white p-5 transition-all duration-300 hover:border-[#556349]/50 hover:shadow-[0_12px_28px_rgba(27,28,25,0.07)] sm:min-h-[265px] sm:p-6"
-              >
-                {/* Step Number and Icon */}
-                <div className="mb-6 flex items-center justify-between">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#E9EDE2] text-[#284615] transition-colors duration-300 group-hover:bg-[#284615] group-hover:text-white">
-                    <Icon size={23} strokeWidth={1.8} />
+          {/* Mobile Connecting Line */}
+          <div className="absolute bottom-10 left-[25px] top-8 w-px bg-white/25 md:hidden" />
+
+          <div className="grid grid-cols-1 gap-9 md:grid-cols-5 md:gap-5">
+            {steps.map((step) => {
+              const Icon = step.icon;
+
+              return (
+                <motion.div
+                  key={step.number}
+                  variants={stepVariants}
+                  className="relative flex gap-5 md:flex-col md:items-center md:gap-0 md:text-center"
+                >
+                  {/* Timeline Icon */}
+                  <div className="relative z-10 flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full border border-white/25 bg-[#3F5E2A] text-[#D9E8C8] shadow-[0_0_0_8px_#284615] transition-all duration-300 hover:border-[#D9E8C8] hover:bg-[#D9E8C8] hover:text-[#284615] md:mb-8">
+                    <Icon size={22} strokeWidth={1.8} />
                   </div>
 
-                  <span className="font-mono text-sm font-semibold text-[#8A8E83]">
-                    {step.number}
-                  </span>
-                </div>
+                  {/* Step Content */}
+                  <div className="flex-1 pb-2 md:pb-0">
+                    <span className="font-mono text-xs font-semibold tracking-wider text-[#D9E8C8]">
+                      STEP {step.number}
+                    </span>
 
-                {/* Step Title */}
-                <h3 className="font-heading text-base font-bold leading-snug text-[#1B1C19] sm:text-lg">
-                  {step.title}
-                </h3>
+                    <h3 className="mt-2 font-heading text-lg font-bold text-white sm:text-xl">
+                      {step.title}
+                    </h3>
 
-                {/* Step Description */}
-                <p className="mt-3 flex-1 text-sm leading-6 text-[#43483E]">
-                  {step.description}
-                </p>
+                    <p className="mt-3 max-w-[230px] text-sm leading-6 text-white/70 md:mx-auto">
+                      {step.description}
+                    </p>
+                  </div>
+                </motion.div>
+              );
+            })}
+          </div>
+        </motion.div>
 
-                {/* Bottom Accent */}
-                <div className="mt-5 h-1 w-10 rounded-full bg-[#556349] transition-all duration-300 group-hover:w-16" />
-              </motion.article>
-            );
-          })}
+        {/* Bottom Message */}
+        <motion.div
+          initial={{ opacity: 0, y: 15 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true }}
+          transition={{ duration: 0.6 }}
+          className="mt-16 border-t border-white/20 pt-7 text-center sm:mt-20"
+        >
+          <p className="font-heading text-base font-semibold text-white sm:text-lg">
+            Small actions today. A cleaner tomorrow.
+          </p>
+          <p className="mt-2 text-sm text-white/65">
+            Start your responsible recycling journey with EcoCycle.
+          </p>
         </motion.div>
       </div>
     </section>
