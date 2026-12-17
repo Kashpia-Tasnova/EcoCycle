@@ -21,7 +21,7 @@ export default function Navbar() {
   };
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b border-[#C3C8BA] bg-[#FAF9F4]">
+    <header className="sticky top-0 z-50 w-full border-b border-[#C3C8BA] bg-white shadow-sm">
       <nav className="container-main flex min-h-[76px] items-center justify-between">
         {/* Logo */}
         <Link
