@@ -1,26 +1,319 @@
-@import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* ========================================
+   ECOCYCLE DESIGN SYSTEM
+   Warm Sand & Olive
+======================================== */
 
 @theme inline {
+  /* Typography */
+  --font-sans: var(--font-inter);
+  --font-heading: var(--font-plus-jakarta-sans);
+  --font-mono: var(--font-jetbrains-mono);
+
+  /* Core colors */
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  /* Additional EcoCycle colors */
+  --color-olive: var(--olive);
+  --color-olive-container: var(--olive-container);
+  --color-sage: var(--sage);
+  --color-ochre: var(--ochre);
+
+  --color-surface: var(--surface);
+  --color-surface-low: var(--surface-low);
+  --color-surface-container: var(--surface-container);
+  --color-surface-high: var(--surface-high);
+
+  --color-success: var(--success);
+  --color-success-container: var(--success-container);
+
+  --color-warning: var(--warning);
+  --color-warning-container: var(--warning-container);
+
+  /* Chart colors */
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  /* Sidebar */
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /* Border radius */
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+/* ========================================
+   LIGHT THEME
+======================================== */
+
+:root {
+  color-scheme: light;
+
+  /* Brand palette */
+  --olive: #284615;
+  --olive-container: #3F5E2A;
+  --sage: #556349;
+  --ochre: #B45309;
+
+  /* Base colors */
+  --background: #FAF9F4;
+  --foreground: #1B1C19;
+
+  --primary: #284615;
+  --primary-foreground: #FFFFFF;
+
+  --secondary: #556349;
+  --secondary-foreground: #FFFFFF;
+
+  --accent: #B45309;
+  --accent-foreground: #FFFFFF;
+
+  /* Surface hierarchy */
+  --surface: #FAF9F4;
+  --card: #FFFFFF;
+  --card-foreground: #1B1C19;
+
+  --popover: #FFFFFF;
+  --popover-foreground: #1B1C19;
+
+  --muted: #F5F4EF;
+  --muted-foreground: #43483E;
+
+  --surface-low: #F5F4EF;
+  --surface-container: #EFEEE9;
+  --surface-high: #E9E8E3;
+
+  /* Status colors */
+  --success: #1E6B3A;
+  --success-container: #D9F2E1;
+
+  --warning: #92400E;
+  --warning-container: #FEF3C7;
+
+  --destructive: #BA1A1A;
+
+  /* Borders and inputs */
+  --border: #C3C8BA;
+  --input: #C3C8BA;
+  --ring: #284615;
+
+  /* Charts */
+  --chart-1: #284615;
+  --chart-2: #556349;
+  --chart-3: #B45309;
+  --chart-4: #8E3E00;
+  --chart-5: #74796D;
+
+  /* Sidebar */
+  --sidebar: #F5F4EF;
+  --sidebar-foreground: #1B1C19;
+  --sidebar-primary: #284615;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #E0E4D6;
+  --sidebar-accent-foreground: #1B2912;
+  --sidebar-border: #C3C8BA;
+  --sidebar-ring: #284615;
+
+  /* Default radius: 12px */
+  --radius: 0.75rem;
+}
+
+/* ========================================
+   DARK THEME
+======================================== */
+
+.dark {
+  color-scheme: dark;
+
+  --olive: #ADD191;
+  --olive-container: #3F5E2A;
+  --sage: #BCCCAD;
+  --ochre: #FFB68E;
+
+  --background: #121411;
+  --foreground: #E3E3DE;
+
+  --primary: #ADD191;
+  --primary-foreground: #1B3707;
+
+  --secondary: #BCCCAD;
+  --secondary-foreground: #27341E;
+
+  --accent: #FFB68E;
+  --accent-foreground: #532200;
+
+  --surface: #121411;
+  --card: #1B1C19;
+  --card-foreground: #E3E3DE;
+
+  --popover: #1F201D;
+  --popover-foreground: #E3E3DE;
+
+  --muted: #1F201D;
+  --muted-foreground: #C3C8BA;
+
+  --surface-low: #1B1C19;
+  --surface-container: #1F201D;
+  --surface-high: #292A27;
+
+  --success: #ADD191;
+  --success-container: #1B3707;
+
+  --warning: #FFB68E;
+  --warning-container: #532200;
+
+  --destructive: #FFB4AB;
+
+  --border: #43483E;
+  --input: #43483E;
+  --ring: #ADD191;
+
+  --chart-1: #ADD191;
+  --chart-2: #BCCCAD;
+  --chart-3: #FFB68E;
+  --chart-4: #8E3E00;
+  --chart-5: #74796D;
+
+  --sidebar: #1B1C19;
+  --sidebar-foreground: #E3E3DE;
+  --sidebar-primary: #ADD191;
+  --sidebar-primary-foreground: #1B3707;
+  --sidebar-accent: #3D4B33;
+  --sidebar-accent-foreground: #ABBA9C;
+  --sidebar-border: #43483E;
+  --sidebar-ring: #ADD191;
+}
+
+/* ========================================
+   BASE STYLES
+======================================== */
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  html {
+    @apply font-sans;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-family: var(--font-inter), sans-serif;
+    font-size: 15px;
+    line-height: 1.6;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-plus-jakarta-sans), sans-serif;
+  }
+
+  button,
+  input,
+  textarea,
+  select {
+    font: inherit;
+  }
+
+  button,
+  a {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  ::selection {
+    background: #D8E8C8;
+    color: #284615;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* ========================================
+   REUSABLE TYPOGRAPHY
+======================================== */
+
+@layer utilities {
+  .font-heading {
+    font-family: var(--font-plus-jakarta-sans), sans-serif;
+  }
+
+  .font-body {
+    font-family: var(--font-inter), sans-serif;
+  }
+
+  .font-mono {
+    font-family: var(--font-jetbrains-mono), monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .container-main {
+    width: 100%;
+    max-width: 1280px;
+    margin-inline: auto;
+    padding-inline: 24px;
+  }
+}
+
+/* ========================================
+   ACCESSIBILITY
+======================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
