@@ -2,12 +2,14 @@
 import type { Metadata } from "next";
 import {
   Plus_Jakarta_Sans,
-  Inter, 
+  Inter,
   JetBrains_Mono,
 } from "next/font/google";
 
 import Navbar from "@/components/navbar";
 import Footer from "@/components/footer";
+import RecyclingAIButton from "@/components/recycling-ai-button";
+
 import "./globals.css";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
@@ -53,6 +55,8 @@ export default function RootLayout({
         <main className="flex-1">{children}</main>
 
         <Footer />
+
+        <RecyclingAIButton />
       </body>
     </html>
   );
