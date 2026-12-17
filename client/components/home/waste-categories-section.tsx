@@ -211,38 +211,6 @@ export default function WasteCategoriesSection() {
             Explore All Categories
           </Link>
         </motion.div>
-
-        {/* Recycling AI CTA */}
-        <motion.div
-          initial={{ opacity: 0, y: 18 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
-          transition={{ duration: 0.5 }}
-          className="mt-12 flex flex-col items-start justify-between gap-5 rounded-2xl bg-[#284615] p-6 sm:flex-row sm:items-center sm:p-8"
-        >
-          <div className="max-w-[540px]">
-            <p className="font-heading text-xl font-bold text-white sm:text-2xl">
-              Not sure where it belongs?
-            </p>
-
-            <p className="mt-2 text-sm leading-6 text-white/75">
-              Get help identifying your waste and learn how
-              to dispose of it responsibly.
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={() =>
-              window.dispatchEvent(
-                new CustomEvent("open-recycling-ai")
-              )
-            }
-            className="inline-flex shrink-0 items-center justify-center rounded-lg bg-[#FAF9F4] px-5 py-3 text-sm font-semibold text-[#284615] transition-all duration-200 hover:-translate-y-0.5 hover:bg-white"
-          >
-            Ask Recycling AI
-          </button>
-        </motion.div>
       </div>
     </section>
   );
