@@ -11,6 +11,8 @@ import {
   Check,
 } from "lucide-react";
 
+import OurStorySection from "@/components/about-us/our-story-section";
+
 const sortingBins = [
   {
     name: "Collection",
@@ -47,6 +49,7 @@ const sortingBins = [
 export default function AboutUsPage() {
   return (
     <main className="bg-[#FAF9F4]">
+      {/* About Us Hero */}
       <section className="relative isolate flex min-h-[calc(100svh-76px)] items-center overflow-hidden bg-[#284615] py-7 sm:py-9 lg:py-5">
         {/* Background Decorations */}
         <div className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full border border-white/10" />
@@ -226,6 +229,9 @@ export default function AboutUsPage() {
           </motion.div>
         </div>
       </section>
+
+      {/* Our Story Section */}
+      <OurStorySection />
     </main>
   );
 }
