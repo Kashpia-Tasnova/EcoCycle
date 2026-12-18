@@ -1,0 +1,203 @@
+
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { authClient } from "@/lib/auth-client";
+
+export default function LoginPage() {
+  const router = useRouter();
+
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const handleLogin = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+
+    setError("");
+    setLoading(true);
+
+    try {
+      const result = await authClient.signIn.email({
+        email,
+        password,
+      });
+
+      if (result.error) {
+        setError(result.error.message || "Invalid email or password.");
+        return;
+      }
+
+      const sessionResult = await authClient.getSession();
+
+      const role = (
+        sessionResult.data?.user as
+          | { role?: string }
+          | undefined
+      )?.role;
+
+      if (role === "admin") {
+        router.replace("/admin/dashboard");
+      } else if (role === "operator") {
+        router.replace("/operator/dashboard");
+      } else {
+        router.replace("/dashboard");
+      }
+
+      router.refresh();
+    } catch {
+      setError("Something went wrong. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleGoogleLogin = async () => {
+    setError("");
+    setLoading(true);
+
+    try {
+      await authClient.signIn.social({
+        provider: "google",
+        callbackURL: "/auth/redirect",
+      });
+    } catch {
+      setError("Google sign-in failed. Please try again.");
+      setLoading(false);
+    }
+  };
+
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-[#FAF9F4] px-4 py-12">
+      <div className="w-full max-w-md">
+        <div className="mb-8 text-center">
+          <h1 className="font-heading text-3xl font-bold text-[#1B1C19]">
+            Welcome Back
+          </h1>
+
+          <p className="mt-2 text-sm text-[#43483E]">
+            Sign in to continue your EcoCycle journey.
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-[#E3E3DE] bg-white p-7 shadow-sm sm:p-9">
+          <form onSubmit={handleLogin} className="space-y-5">
+            <div>
+              <label
+                htmlFor="email"
+                className="mb-2 block text-sm font-medium text-[#1B1C19]"
+              >
+                Email Address
+              </label>
+
+              <input
+                id="email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="Enter your email"
+                autoComplete="email"
+                required
+                className="w-full rounded-lg border border-[#C3C8BA] bg-white px-4 py-3 text-sm text-[#1B1C19] outline-none transition placeholder:text-[#8A8F82] focus:border-[#284615] focus:ring-2 focus:ring-[#284615]/10"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="password"
+                className="mb-2 block text-sm font-medium text-[#1B1C19]"
+              >
+                Password
+              </label>
+
+              <input
+                id="password"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Enter your password"
+                autoComplete="current-password"
+                required
+                className="w-full rounded-lg border border-[#C3C8BA] bg-white px-4 py-3 text-sm text-[#1B1C19] outline-none transition placeholder:text-[#8A8F82] focus:border-[#284615] focus:ring-2 focus:ring-[#284615]/10"
+              />
+            </div>
+
+            {error && (
+              <p
+                role="alert"
+                className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700"
+              >
+                {error}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full rounded-lg bg-[#284615] px-4 py-3 font-semibold text-white transition hover:bg-[#3F5E2A] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {loading ? "Signing in..." : "Sign In"}
+            </button>
+          </form>
+
+          <div className="my-6 flex items-center gap-4">
+            <div className="h-px flex-1 bg-[#E3E3DE]" />
+            <span className="text-xs text-[#8A8F82]">OR</span>
+            <div className="h-px flex-1 bg-[#E3E3DE]" />
+          </div>
+
+          <button
+            type="button"
+            onClick={handleGoogleLogin}
+            disabled={loading}
+            className="flex w-full items-center justify-center gap-3 rounded-lg border border-[#C3C8BA] bg-white px-4 py-3 text-sm font-semibold text-[#1B1C19] transition hover:bg-[#F5F4EF] disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              viewBox="0 0 48 48"
+              className="h-5 w-5"
+              aria-hidden="true"
+            >
+              <path
+                fill="#4285F4"
+                d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.6c3.9-3.6 6.1-8.9 6.1-15Z"
+              />
+              <path
+                fill="#34A853"
+                d="M24 44c5.5 0 10.1-1.8 13.5-4.8l-6.6-5.1c-1.8 1.2-4.1 2-6.9 2-5.3 0-9.8-3.6-11.4-8.4H5.8v5.3A20 20 0 0 0 24 44Z"
+              />
+              <path
+                fill="#FBBC05"
+                d="M12.6 27.7a12 12 0 0 1 0-7.4V15H5.8a20 20 0 0 0 0 18Z"
+              />
+              <path
+                fill="#EA4335"
+                d="M24 12.1c3 0 5.7 1 7.8 3.1l5.8-5.8A19.5 19.5 0 0 0 24 4 20 20 0 0 0 5.8 15l6.8 5.3c1.6-4.8 6.1-8.2 11.4-8.2Z"
+              />
+            </svg>
+
+            Continue with Google
+          </button>
+
+          <p className="mt-7 text-center text-sm text-[#43483E]">
+            Don&apos;t have an account?{" "}
+            <Link
+              href="/register"
+              className="font-semibold text-[#284615] hover:underline"
+            >
+              Create an account
+            </Link>
+          </p>
+        </div>
+
+        <p className="mt-6 text-center text-xs text-[#6B7065]">
+          By continuing, you agree to EcoCycle&apos;s Terms of Service and
+          Privacy Policy.
+        </p>
+      </div>
+    </main>
+  );
+}
