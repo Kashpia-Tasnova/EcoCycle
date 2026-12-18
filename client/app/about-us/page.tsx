@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 
 import OurStorySection from "@/components/about-us/our-story-section";
+import MissionVisionSection from "@/components/about-us/mission-vision-section";
 
 const sortingBins = [
   {
@@ -232,6 +233,10 @@ export default function AboutUsPage() {
 
       {/* Our Story Section */}
       <OurStorySection />
+
+      {/* Mission & Vision Section */}
+      <MissionVisionSection />
+      
     </main>
   );
 }
