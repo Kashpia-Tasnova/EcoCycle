@@ -13,6 +13,7 @@ import {
 
 import OurStorySection from "@/components/about-us/our-story-section";
 import MissionVisionSection from "@/components/about-us/mission-vision-section";
+import CoreValuesSection from "@/components/about-us/core-values-section";
 
 const sortingBins = [
   {
@@ -236,7 +237,9 @@ export default function AboutUsPage() {
 
       {/* Mission & Vision Section */}
       <MissionVisionSection />
-      
+
+      <CoreValuesSection />
+
     </main>
   );
 }
