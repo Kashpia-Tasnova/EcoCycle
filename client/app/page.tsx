@@ -6,7 +6,7 @@ import HowItWorksSection from "@/components/home/how-it-works-section";
 import RecyclingAwarenessSection from "@/components/home/recycling-awareness-section";
 import FinalCTASection from "@/components/home/final-cta-section";
 import WhoWeServeSection from "@/components/home/who-we-serve-section";
-
+import EnvironmentalImpactSection from "@/components/home/environmental-impact-section";
 
 export default function Home() {
   return (
@@ -17,7 +17,7 @@ export default function Home() {
       <HowItWorksSection />
       <RecyclingAwarenessSection />
       <WhoWeServeSection />
-      
+      <EnvironmentalImpactSection />
       <FinalCTASection />
     </>
   );
