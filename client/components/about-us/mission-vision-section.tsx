@@ -33,13 +33,9 @@ const sections = [
 
 export default function MissionVisionSection() {
   return (
-    <section className="relative overflow-hidden bg-[#284615] py-10 sm:py-11 md:py-12 lg:py-16">
-      {/* Background Decorations */}
-      <div className="pointer-events-none absolute -right-32 -top-32 h-80 w-80 rounded-full border border-white/[0.08]" />
-
-      <div className="pointer-events-none absolute -bottom-40 -left-32 h-80 w-80 rounded-full border border-white/[0.08]" />
-
-      <div className="pointer-events-none absolute right-1/4 top-1/3 h-64 w-64 rounded-full bg-[#3F5E2A]/40 blur-3xl" />
+    <section className="relative overflow-hidden bg-[#E0E4D6] py-10 sm:py-11 md:py-12 lg:py-16">
+      {/* Background Decoration */}
+      <div className="pointer-events-none absolute right-1/4 top-1/3 h-64 w-64 rounded-full bg-[#D9E8C8]/60 blur-3xl" />
 
       <div className="container-main relative z-10">
         {/* Section Heading */}
@@ -50,22 +46,22 @@ export default function MissionVisionSection() {
           transition={{ duration: 0.6 }}
           className="mb-7 max-w-[650px] sm:mb-8 md:mb-9 lg:mb-11"
         >
-          <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 sm:mb-4">
-            <Leaf size={14} className="text-[#D9E8C8]" />
+          <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-[#C3C8BA] bg-white/60 px-3 py-1.5 sm:mb-4">
+            <Leaf size={14} className="text-[#556349]" />
 
-            <span className="text-[10px] font-bold tracking-[0.14em] text-[#D9E8C8]">
+            <span className="text-[10px] font-bold tracking-[0.14em] text-[#556349]">
               WHAT DRIVES US
             </span>
           </div>
 
-          <h2 className="font-heading text-3xl font-bold leading-tight tracking-tight text-white sm:text-4xl lg:text-[44px]">
+          <h2 className="font-heading text-3xl font-bold leading-tight tracking-tight text-[#1B1C19] sm:text-4xl lg:text-[44px]">
             Guided by purpose.
-            <span className="block text-[#D9E8C8]">
+            <span className="block text-[#556349]">
               Driven by possibility.
             </span>
           </h2>
 
-          <p className="mt-3 max-w-[550px] text-[13px] leading-6 text-white/75 sm:text-sm sm:leading-6 md:text-base">
+          <p className="mt-3 max-w-[550px] text-[13px] leading-6 text-[#43483E] sm:text-sm sm:leading-6 md:text-base">
             Every step we take is shaped by a clear purpose and a
             shared belief in a cleaner, more responsible future.
           </p>
@@ -94,27 +90,27 @@ export default function MissionVisionSection() {
                 }}
                 className={`group relative flex flex-col ${
                   index === 0
-                    ? "border-b border-white/20 pb-7 sm:pb-8 md:pb-7 lg:border-b-0 lg:border-r lg:pb-0 lg:pr-8 xl:pr-10"
+                    ? "border-b border-[#C3C8BA] pb-7 sm:pb-8 md:pb-7 lg:border-b-0 lg:border-r lg:pb-0 lg:pr-8 xl:pr-10"
                     : "lg:pl-8 xl:pl-10"
                 }`}
               >
                 {/* Icon */}
-                <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-xl border border-white/20 bg-white/[0.08] text-[#D9E8C8] transition-all duration-300 group-hover:bg-[#D9E8C8] group-hover:text-[#284615] sm:mb-5 sm:h-11 sm:w-11">
+                <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-xl border border-[#C3C8BA]/80 bg-white/60 text-[#556349] transition-all duration-300 group-hover:bg-[#284615] group-hover:text-white sm:mb-5 sm:h-11 sm:w-11">
                   <Icon size={22} strokeWidth={1.7} />
                 </div>
 
                 {/* Label */}
-                <p className="text-[10px] font-bold tracking-[0.18em] text-[#D9E8C8]">
+                <p className="text-[10px] font-bold tracking-[0.18em] text-[#556349]">
                   {item.label}
                 </p>
 
                 {/* Title */}
-                <h3 className="mt-2.5 max-w-[490px] font-heading text-xl font-bold leading-[1.3] tracking-tight text-white sm:mt-3 sm:text-2xl lg:text-[27px] xl:text-[29px]">
+                <h3 className="mt-2.5 max-w-[490px] font-heading text-xl font-bold leading-[1.3] tracking-tight text-[#1B1C19] sm:mt-3 sm:text-2xl lg:text-[27px] xl:text-[29px]">
                   {item.title}
                 </h3>
 
                 {/* Description */}
-                <p className="mt-2.5 max-w-[490px] text-[13px] leading-6 text-white/75 sm:mt-3 sm:text-sm sm:leading-6">
+                <p className="mt-2.5 max-w-[490px] text-[13px] leading-6 text-[#43483E] sm:mt-3 sm:text-sm sm:leading-6">
                   {item.description}
                 </p>
 
@@ -123,7 +119,7 @@ export default function MissionVisionSection() {
                   {item.keywords.map((keyword) => (
                     <span
                       key={keyword}
-                      className="rounded-full border border-white/20 bg-white/[0.06] px-3 py-1.5 text-[10px] font-medium text-white/85 sm:text-[11px]"
+                      className="rounded-full border border-[#C3C8BA] bg-white/50 px-3 py-1.5 text-[10px] font-medium text-[#43483E] sm:text-[11px]"
                     >
                       {keyword}
                     </span>
