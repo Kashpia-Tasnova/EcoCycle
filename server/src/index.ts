@@ -1,4 +1,3 @@
-
 import "dotenv/config";
 
 import dns from "node:dns";
@@ -6,6 +5,8 @@ import express from "express";
 import cors from "cors";
 import helmet from "helmet";
 import morgan from "morgan";
+
+import categoryRoutes from "./routes/category.routes.js";
 
 const app = express();
 
@@ -27,6 +28,9 @@ app.get("/", (_req, res) => {
     message: "EcoCycle API is running!",
   });
 });
+
+// Categories API routes
+app.use("/api/categories", categoryRoutes);
 
 // Start server after database connection
 const startServer = async () => {
