@@ -22,19 +22,32 @@ export const createAuth = (db: Db) => {
       enabled: true,
     },
 
-    // Public registration can only create Customer accounts.
     user: {
       additionalFields: {
+        // Every public registration automatically creates a Customer.
         role: {
           type: "string",
           required: false,
           defaultValue: "customer",
           input: false,
         },
+
+        // Customer phone number.
+        phone: {
+          type: "string",
+          required: true,
+          input: true,
+        },
+
+        // Cloudinary public ID for optional profile image management.
+        imagePublicId: {
+          type: "string",
+          required: false,
+          input: true,
+        },
       },
     },
 
-    // Enable Google login when OAuth credentials are configured.
     socialProviders:
       process.env.GOOGLE_CLIENT_ID &&
       process.env.GOOGLE_CLIENT_SECRET
@@ -46,8 +59,6 @@ export const createAuth = (db: Db) => {
           }
         : {},
 
-    plugins: [
-      jwt(),
-    ],
+    plugins: [jwt()],
   });
 };
