@@ -4,6 +4,17 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 
+interface UploadedProfileImage {
+  imageUrl: string;
+  publicId: string;
+}
+
+interface UploadResponse {
+  success: boolean;
+  message: string;
+  data?: UploadedProfileImage;
+}
+
 export default function RegisterPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -15,7 +26,11 @@ export default function RegisterPage() {
 
   const [profileImage, setProfileImage] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState("");
+  const [uploadedProfileImage, setUploadedProfileImage] =
+    useState<UploadedProfileImage | null>(null);
+
   const [message, setMessage] = useState("");
+  const [isUploading, setIsUploading] = useState(false);
 
   useEffect(() => {
     if (!profileImage) {
@@ -37,21 +52,25 @@ export default function RegisterPage() {
     if (!file) return;
 
     setMessage("");
+    setUploadedProfileImage(null);
 
     const allowedTypes = [
       "image/jpeg",
       "image/png",
       "image/webp",
+      "image/avif",
     ];
 
     if (!allowedTypes.includes(file.type)) {
-      setMessage("Please select a JPG, PNG, or WebP image.");
+      setMessage(
+        "Please select a JPG, PNG, WebP, or AVIF image."
+      );
       e.target.value = "";
       return;
     }
 
     if (file.size > 5 * 1024 * 1024) {
-      setMessage("Image size must be less than 5 MB.");
+      setMessage("Image size must not exceed 5 MB.");
       e.target.value = "";
       return;
     }
@@ -61,13 +80,15 @@ export default function RegisterPage() {
 
   const handleRemoveImage = () => {
     setProfileImage(null);
+    setUploadedProfileImage(null);
+    setMessage("");
 
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
   };
 
-  const handleRegister = (
+  const handleRegister = async (
     e: React.FormEvent<HTMLFormElement>
   ) => {
     e.preventDefault();
@@ -83,9 +104,62 @@ export default function RegisterPage() {
       return;
     }
 
-    setMessage(
-      "Registration will be enabled after the authentication backend is connected."
-    );
+    if (isUploading) return;
+
+    if (!profileImage) {
+      setUploadedProfileImage(null);
+      setMessage(
+        "Your information is validated. Account registration will be connected next. Profile image is optional."
+      );
+      return;
+    }
+
+    setIsUploading(true);
+    setUploadedProfileImage(null);
+
+    try {
+      const formData = new FormData();
+      formData.append("profileImage", profileImage);
+
+      const apiUrl =
+        process.env.NEXT_PUBLIC_API_URL ||
+        "http://localhost:5000";
+
+      const response = await fetch(
+        `${apiUrl}/api/uploads/profile-image`,
+        {
+          method: "POST",
+          body: formData,
+        }
+      );
+
+      const result: UploadResponse = await response.json();
+
+      if (!response.ok || !result.success || !result.data) {
+        throw new Error(
+          result.message || "Failed to upload profile image."
+        );
+      }
+
+      setUploadedProfileImage({
+        imageUrl: result.data.imageUrl,
+        publicId: result.data.publicId,
+      });
+
+      setMessage(
+        "Profile image uploaded successfully! Account registration will be connected next."
+      );
+    } catch (error) {
+      console.error("Profile image upload error:", error);
+
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "Failed to upload profile image. Please try again."
+      );
+    } finally {
+      setIsUploading(false);
+    }
   };
 
   const inputClass =
@@ -188,7 +262,10 @@ export default function RegisterPage() {
 
             {/* Confirm Password */}
             <div>
-              <label htmlFor="confirmPassword" className={labelClass}>
+              <label
+                htmlFor="confirmPassword"
+                className={labelClass}
+              >
                 Confirm Password
               </label>
 
@@ -245,7 +322,7 @@ export default function RegisterPage() {
                   </p>
 
                   <p className="mt-0.5 text-xs text-[#8A8F82]">
-                    JPG, PNG or WebP · Max 5 MB
+                    JPG, PNG, WebP or AVIF · Max 5 MB
                   </p>
 
                   <div className="mt-2 flex flex-wrap items-center gap-3">
@@ -272,18 +349,25 @@ export default function RegisterPage() {
                     ref={fileInputRef}
                     id="profileImage"
                     type="file"
-                    accept="image/png,image/jpeg,image/webp"
+                    accept="image/png,image/jpeg,image/webp,image/avif"
                     onChange={handleImageChange}
                     className="hidden"
                   />
                 </div>
               </div>
+
+              {uploadedProfileImage && (
+                <p className="mt-2 text-xs text-[#284615]">
+                  Profile image successfully uploaded to Cloudinary.
+                </p>
+              )}
             </div>
 
             {/* Message */}
             {message && (
               <p
                 role="alert"
+                aria-live="polite"
                 className="rounded-lg bg-[#F5F4EF] px-3 py-2.5 text-sm text-[#43483E]"
               >
                 {message}
@@ -293,9 +377,10 @@ export default function RegisterPage() {
             {/* Register Button */}
             <button
               type="submit"
-              className="w-full rounded-lg bg-[#284615] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#3F5E2A]"
+              disabled={isUploading}
+              className="w-full rounded-lg bg-[#284615] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#3F5E2A] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              Create Account
+              {isUploading ? "Uploading image..." : "Create Account"}
             </button>
           </form>
 
