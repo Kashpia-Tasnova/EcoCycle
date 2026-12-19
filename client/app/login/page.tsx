@@ -22,7 +22,7 @@ export default function LoginPage() {
 
     try {
       const result = await authClient.signIn.email({
-        email,
+        email: email.trim().toLowerCase(),
         password,
       });
 
@@ -44,7 +44,8 @@ export default function LoginPage() {
       } else if (role === "operator") {
         router.replace("/operator/dashboard");
       } else {
-        router.replace("/dashboard");
+        // Customers go to the Home page after login.
+        router.replace("/");
       }
 
       router.refresh();

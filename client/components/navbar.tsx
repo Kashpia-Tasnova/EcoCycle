@@ -4,7 +4,13 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
-import { Menu, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import {
+  Menu,
+  X,
+  LayoutDashboard,
+  LogOut,
+} from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 
 const navLinks = [
@@ -15,14 +21,18 @@ const navLinks = [
 ];
 
 export default function Navbar() {
+  const router = useRouter();
+
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
 
   const { data: session, isPending } = authClient.useSession();
-
   const user = session?.user;
 
   const closeMobileMenu = () => {
     setMobileMenuOpen(false);
+    setProfileMenuOpen(false);
   };
 
   const getInitial = () => {
@@ -35,13 +45,43 @@ export default function Navbar() {
     return user?.email?.charAt(0).toUpperCase() || "U";
   };
 
+  const userRole = (
+    user as typeof user & { role?: string }
+  )?.role;
+
+  const dashboardHref =
+    userRole === "admin"
+      ? "/admin/dashboard"
+      : userRole === "operator"
+        ? "/operator/dashboard"
+        : "/dashboard";
+
+  const handleLogout = async () => {
+    if (loggingOut) return;
+
+    setLoggingOut(true);
+
+    try {
+      await authClient.signOut();
+
+      setProfileMenuOpen(false);
+      setMobileMenuOpen(false);
+
+      router.replace("/login");
+      router.refresh();
+    } catch {
+      setLoggingOut(false);
+    }
+  };
+
   const ProfileAvatar = () => (
-    <Link
-      href="/dashboard"
-      onClick={closeMobileMenu}
-      aria-label="Open dashboard"
-      title="My Dashboard"
-      className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[#284615] bg-[#284615] text-base font-bold text-white transition-all duration-200 hover:bg-[#3F5E2A] hover:shadow-md"
+    <button
+      type="button"
+      onClick={() => setProfileMenuOpen((previous) => !previous)}
+      aria-label="Open profile menu"
+      aria-expanded={profileMenuOpen}
+      title="Profile menu"
+      className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-full border-2 border-[#284615] bg-[#284615] text-base font-bold text-white transition-all duration-200 hover:bg-[#3F5E2A] hover:shadow-md"
     >
       {user?.image ? (
         <Image
@@ -55,7 +95,70 @@ export default function Navbar() {
       ) : (
         getInitial()
       )}
-    </Link>
+    </button>
+  );
+
+  const ProfileDropdown = () => (
+    <div className="absolute right-0 top-14 z-[60] w-[260px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-[#E3E3DE] bg-white shadow-xl">
+      {/* User Information */}
+      <div className="flex items-center gap-3 border-b border-[#E3E3DE] px-3.5 py-3">
+        <div className="flex h-[42px] w-[42px] shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#E3E3DE] bg-[#284615] text-lg font-bold text-white">
+          {user?.image ? (
+            <Image
+              src={user.image}
+              alt={user.name || "Profile image"}
+              width={42}
+              height={42}
+              unoptimized
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            getInitial()
+          )}
+        </div>
+
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-bold text-[#1B1C19]">
+            {user?.name || "EcoCycle User"}
+          </p>
+
+          <p
+            className="mt-0.5 whitespace-nowrap text-[11px] leading-4 tracking-tight text-[#6B7065]"
+            title={user?.email || ""}
+          >
+            {user?.email}
+          </p>
+        </div>
+      </div>
+
+      {/* Dashboard and Logout */}
+      <div className="p-1.5">
+        <Link
+          href={dashboardHref}
+          onClick={() => setProfileMenuOpen(false)}
+          className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-[#1B1C19] transition-colors hover:bg-[#F5F4EF]"
+        >
+          <LayoutDashboard size={19} strokeWidth={1.8} />
+
+          <span className="text-sm font-medium">
+            Dashboard
+          </span>
+        </Link>
+
+        <button
+          type="button"
+          onClick={handleLogout}
+          disabled={loggingOut}
+          className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[#D71920] transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          <LogOut size={19} strokeWidth={1.8} />
+
+          <span className="text-sm font-medium">
+            {loggingOut ? "Logging out..." : "Logout"}
+          </span>
+        </button>
+      </div>
+    </div>
   );
 
   const AuthButtons = ({ mobile = false }: { mobile?: boolean }) => (
@@ -124,7 +227,11 @@ export default function Navbar() {
           {isPending ? (
             <div className="h-10 w-10 animate-pulse rounded-full bg-[#F5F4EF]" />
           ) : user ? (
-            <ProfileAvatar />
+            <div className="relative">
+              <ProfileAvatar />
+
+              {profileMenuOpen && <ProfileDropdown />}
+            </div>
           ) : (
             <AuthButtons />
           )}
@@ -133,7 +240,10 @@ export default function Navbar() {
         {/* Mobile Menu Button */}
         <button
           type="button"
-          onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+          onClick={() => {
+            setMobileMenuOpen((previous) => !previous);
+            setProfileMenuOpen(false);
+          }}
           className="flex h-10 w-10 items-center justify-center rounded-lg text-[#284615] transition-colors hover:bg-[#F5F4EF] md:hidden"
           aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
           aria-expanded={mobileMenuOpen}
@@ -162,16 +272,11 @@ export default function Navbar() {
             {isPending ? (
               <div className="h-10 w-10 animate-pulse rounded-full bg-[#E9E8E3]" />
             ) : user ? (
-              <>
+              <div className="relative">
                 <ProfileAvatar />
-                <Link
-                  href="/dashboard"
-                  onClick={closeMobileMenu}
-                  className="text-sm font-semibold text-[#284615] transition-colors hover:text-[#3F5E2A]"
-                >
-                  My Dashboard
-                </Link>
-              </>
+
+                {profileMenuOpen && <ProfileDropdown />}
+              </div>
             ) : (
               <div className="flex w-full flex-col gap-3">
                 <AuthButtons mobile />
