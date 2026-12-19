@@ -41,7 +41,7 @@ export default function Navbar() {
       onClick={closeMobileMenu}
       aria-label="Open dashboard"
       title="My Dashboard"
-      className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[#C3C8BA] bg-[#F5F4EF] text-base font-bold text-[#284615] transition-all duration-200 hover:border-[#284615] hover:shadow-md"
+      className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[#284615] bg-[#284615] text-base font-bold text-white transition-all duration-200 hover:bg-[#3F5E2A] hover:shadow-md"
     >
       {user?.image ? (
         <Image
