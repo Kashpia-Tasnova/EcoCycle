@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
 import { Menu, X } from "lucide-react";
+import { authClient } from "@/lib/auth-client";
 
 const navLinks = [
   { name: "Home", href: "/" },
@@ -16,9 +17,70 @@ const navLinks = [
 export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
+  const { data: session, isPending } = authClient.useSession();
+
+  const user = session?.user;
+
   const closeMobileMenu = () => {
     setMobileMenuOpen(false);
   };
+
+  const getInitial = () => {
+    const name = user?.name?.trim();
+
+    if (name) {
+      return name.charAt(0).toUpperCase();
+    }
+
+    return user?.email?.charAt(0).toUpperCase() || "U";
+  };
+
+  const ProfileAvatar = () => (
+    <Link
+      href="/dashboard"
+      onClick={closeMobileMenu}
+      aria-label="Open dashboard"
+      title="My Dashboard"
+      className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[#C3C8BA] bg-[#F5F4EF] text-base font-bold text-[#284615] transition-all duration-200 hover:border-[#284615] hover:shadow-md"
+    >
+      {user?.image ? (
+        <Image
+          src={user.image}
+          alt={user.name || "Profile image"}
+          width={40}
+          height={40}
+          unoptimized
+          className="h-full w-full object-cover"
+        />
+      ) : (
+        getInitial()
+      )}
+    </Link>
+  );
+
+  const AuthButtons = ({ mobile = false }: { mobile?: boolean }) => (
+    <>
+      <Link
+        href="/login"
+        onClick={mobile ? closeMobileMenu : undefined}
+        className={
+          mobile
+            ? "rounded-lg px-4 py-2.5 text-center text-sm font-semibold text-[#284615] transition-colors hover:bg-[#F5F4EF]"
+            : "rounded-lg px-4 py-2.5 text-sm font-semibold text-[#284615] transition-colors hover:bg-[#F5F4EF]"
+        }
+      >
+        Login
+      </Link>
+
+      <Link
+        href="/register"
+        onClick={mobile ? closeMobileMenu : undefined}
+        className="rounded-lg bg-[#284615] px-5 py-2.5 text-center text-sm font-semibold text-white transition-colors duration-200 hover:bg-[#3F5E2A]"
+      >
+        Get Started
+      </Link>
+    </>
+  );
 
   return (
     <header className="sticky top-0 z-50 w-full border-b border-[#C3C8BA] bg-white shadow-sm">
@@ -57,21 +119,15 @@ export default function Navbar() {
           ))}
         </div>
 
-        {/* Desktop Authentication Buttons */}
+        {/* Desktop Authentication */}
         <div className="hidden items-center gap-3 md:flex">
-          <Link
-            href="/login"
-            className="rounded-lg px-4 py-2.5 text-sm font-semibold text-[#284615] transition-colors hover:bg-[#F5F4EF]"
-          >
-            Login
-          </Link>
-
-          <Link
-            href="/register"
-            className="rounded-lg bg-[#284615] px-5 py-2.5 text-sm font-semibold text-white transition-colors duration-200 hover:bg-[#3F5E2A]"
-          >
-            Get Started
-          </Link>
+          {isPending ? (
+            <div className="h-10 w-10 animate-pulse rounded-full bg-[#F5F4EF]" />
+          ) : user ? (
+            <ProfileAvatar />
+          ) : (
+            <AuthButtons />
+          )}
         </div>
 
         {/* Mobile Menu Button */}
@@ -82,11 +138,7 @@ export default function Navbar() {
           aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
           aria-expanded={mobileMenuOpen}
         >
-          {mobileMenuOpen ? (
-            <X size={24} />
-          ) : (
-            <Menu size={24} />
-          )}
+          {mobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
         </button>
       </nav>
 
@@ -106,22 +158,25 @@ export default function Navbar() {
             ))}
           </div>
 
-          <div className="mt-4 flex flex-col gap-3 border-t border-[#C3C8BA] pt-4">
-            <Link
-              href="/login"
-              onClick={closeMobileMenu}
-              className="rounded-lg px-4 py-2.5 text-center text-sm font-semibold text-[#284615] transition-colors hover:bg-[#F5F4EF]"
-            >
-              Login
-            </Link>
-
-            <Link
-              href="/register"
-              onClick={closeMobileMenu}
-              className="rounded-lg bg-[#284615] px-5 py-3 text-center text-sm font-semibold text-white transition-colors hover:bg-[#3F5E2A]"
-            >
-              Get Started
-            </Link>
+          <div className="mt-4 flex items-center justify-center gap-3 border-t border-[#C3C8BA] pt-4">
+            {isPending ? (
+              <div className="h-10 w-10 animate-pulse rounded-full bg-[#E9E8E3]" />
+            ) : user ? (
+              <>
+                <ProfileAvatar />
+                <Link
+                  href="/dashboard"
+                  onClick={closeMobileMenu}
+                  className="text-sm font-semibold text-[#284615] transition-colors hover:text-[#3F5E2A]"
+                >
+                  My Dashboard
+                </Link>
+              </>
+            ) : (
+              <div className="flex w-full flex-col gap-3">
+                <AuthButtons mobile />
+              </div>
+            )}
           </div>
         </div>
       )}
