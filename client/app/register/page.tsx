@@ -158,10 +158,8 @@ export default function RegisterPage() {
     setIsSubmitting(true);
 
     try {
-      // Upload the image only when the customer selected one.
       const uploadedImage = await uploadProfileImage();
 
-      // Create the customer account through Better Auth.
       const { data, error } = await authClient.signUp.email({
         name: fullName.trim(),
         email: email.trim().toLowerCase(),
@@ -210,9 +208,21 @@ export default function RegisterPage() {
     setIsSubmitting(true);
 
     try {
+      // Use the actual frontend origin instead of a relative URL.
+      // This prevents Better Auth from redirecting to the backend.
+      const frontendHomeURL = new URL(
+        "/",
+        window.location.origin
+      ).toString();
+
       const { error } = await authClient.signIn.social({
         provider: "google",
-        callbackURL: "/",
+
+        // Redirect existing Google users to the frontend homepage.
+        callbackURL: frontendHomeURL,
+
+        // Redirect newly registered Google users to the same page.
+        newUserCallbackURL: frontendHomeURL,
       });
 
       if (error) {

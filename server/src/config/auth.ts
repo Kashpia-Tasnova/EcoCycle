@@ -32,10 +32,12 @@ export const createAuth = (db: Db) => {
           input: false,
         },
 
-        // Customer phone number.
+        // Phone is optional in the authentication schema
+        // because Google does not provide it automatically.
+        // The normal registration form can still require it.
         phone: {
           type: "string",
-          required: true,
+          required: false,
           input: true,
         },
 

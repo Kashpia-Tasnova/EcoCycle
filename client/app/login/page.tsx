@@ -44,7 +44,6 @@ export default function LoginPage() {
       } else if (role === "operator") {
         router.replace("/operator/dashboard");
       } else {
-        // Customers go to the Home page after login.
         router.replace("/");
       }
 
@@ -61,12 +60,32 @@ export default function LoginPage() {
     setLoading(true);
 
     try {
-      await authClient.signIn.social({
+      // Always return to the frontend, never the backend API.
+      const frontendRedirectURL = new URL(
+        "/auth/redirect",
+        window.location.origin
+      ).toString();
+
+      const { error: socialError } = await authClient.signIn.social({
         provider: "google",
-        callbackURL: "/auth/redirect",
+        callbackURL: frontendRedirectURL,
+        newUserCallbackURL: frontendRedirectURL,
       });
-    } catch {
-      setError("Google sign-in failed. Please try again.");
+
+      if (socialError) {
+        throw new Error(
+          socialError.message || "Google sign-in failed."
+        );
+      }
+    } catch (error) {
+      console.error("Google sign-in error:", error);
+
+      setError(
+        error instanceof Error
+          ? error.message
+          : "Google sign-in failed. Please try again."
+      );
+
       setLoading(false);
     }
   };
