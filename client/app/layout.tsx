@@ -9,7 +9,7 @@ import {
 import Navbar from "@/components/navbar";
 import Footer from "@/components/footer";
 import RecyclingAIButton from "@/components/recycling-ai-button";
-import { Toaster } from "sonner";
+import { Toaster } from "react-hot-toast";
 
 import "./globals.css";
 
@@ -59,7 +59,7 @@ export default function RootLayout({
 
         <RecyclingAIButton />
 
-        <Toaster position="top-right" richColors closeButton />
+        <Toaster position="top-right" />
       </body>
     </html>
   );

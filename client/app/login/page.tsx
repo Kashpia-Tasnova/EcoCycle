@@ -5,6 +5,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
+import { toast } from "react-hot-toast";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -27,7 +28,11 @@ export default function LoginPage() {
       });
 
       if (result.error) {
-        setError(result.error.message || "Invalid email or password.");
+        const message =
+          result.error.message || "Invalid email or password.";
+
+        setError(message);
+        toast.error(message);
         return;
       }
 
@@ -39,6 +44,8 @@ export default function LoginPage() {
           | undefined
       )?.role;
 
+      toast.success("Welcome back! You have signed in successfully.");
+
       if (role === "admin") {
         router.replace("/admin/dashboard");
       } else if (role === "operator") {
@@ -49,7 +56,10 @@ export default function LoginPage() {
 
       router.refresh();
     } catch {
-      setError("Something went wrong. Please try again.");
+      const message = "Something went wrong. Please try again.";
+
+      setError(message);
+      toast.error(message);
     } finally {
       setLoading(false);
     }
@@ -80,11 +90,13 @@ export default function LoginPage() {
     } catch (error) {
       console.error("Google sign-in error:", error);
 
-      setError(
+      const message =
         error instanceof Error
           ? error.message
-          : "Google sign-in failed. Please try again."
-      );
+          : "Google sign-in failed. Please try again.";
+
+      setError(message);
+      toast.error(message);
 
       setLoading(false);
     }

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
+import toast from "react-hot-toast";
 
 interface UploadedProfileImage {
   imageUrl: string;
@@ -63,13 +64,20 @@ export default function RegisterPage() {
     ];
 
     if (!allowedTypes.includes(file.type)) {
-      setMessage("Please select a JPG, PNG, WebP, or AVIF image.");
+      const errorMessage =
+        "Please select a JPG, PNG, WebP, or AVIF image.";
+
+      setMessage(errorMessage);
+      toast.error(errorMessage);
       e.target.value = "";
       return;
     }
 
     if (file.size > 5 * 1024 * 1024) {
-      setMessage("Image size must not exceed 5 MB.");
+      const errorMessage = "Image size must not exceed 5 MB.";
+
+      setMessage(errorMessage);
+      toast.error(errorMessage);
       e.target.value = "";
       return;
     }
@@ -129,27 +137,41 @@ export default function RegisterPage() {
     setMessage("");
 
     if (fullName.trim().length < 2) {
-      setMessage("Please enter your full name.");
+      const errorMessage = "Please enter your full name.";
+      setMessage(errorMessage);
+      toast.error(errorMessage);
       return;
     }
 
     if (phone.trim().length < 7) {
-      setMessage("Please enter a valid phone number.");
+      const errorMessage = "Please enter a valid phone number.";
+      setMessage(errorMessage);
+      toast.error(errorMessage);
       return;
     }
 
     if (password !== confirmPassword) {
-      setMessage("Passwords do not match.");
+      const errorMessage = "Passwords do not match.";
+      setMessage(errorMessage);
+      toast.error(errorMessage);
       return;
     }
 
     if (password.length < 8) {
-      setMessage("Password must contain at least 8 characters.");
+      const errorMessage =
+        "Password must contain at least 8 characters.";
+
+      setMessage(errorMessage);
+      toast.error(errorMessage);
       return;
     }
 
     if (password.length > 128) {
-      setMessage("Password must not exceed 128 characters.");
+      const errorMessage =
+        "Password must not exceed 128 characters.";
+
+      setMessage(errorMessage);
+      toast.error(errorMessage);
       return;
     }
 
@@ -171,7 +193,7 @@ export default function RegisterPage() {
               imagePublicId: uploadedImage.publicId,
             }
           : {}),
-        callbackURL: "/",
+        callbackURL: "/dashboard",
       });
 
       if (error) {
@@ -188,17 +210,24 @@ export default function RegisterPage() {
 
       setMessage("Account created successfully! Redirecting...");
 
-      router.replace("/");
-      router.refresh();
+      toast.success("Account created successfully!", {
+        duration: 5000,
+      });
+
+      // Give the success toast time to appear before navigation.
+      setTimeout(() => {
+        router.replace("/dashboard");
+      }, 800);
     } catch (error) {
       console.error("Registration error:", error);
 
-      setMessage(
+      const errorMessage =
         error instanceof Error
           ? error.message
-          : "Registration failed. Please try again."
-      );
-    } finally {
+          : "Registration failed. Please try again.";
+
+      setMessage(errorMessage);
+      toast.error(errorMessage);
       setIsSubmitting(false);
     }
   };
@@ -208,21 +237,15 @@ export default function RegisterPage() {
     setIsSubmitting(true);
 
     try {
-      // Use the actual frontend origin instead of a relative URL.
-      // This prevents Better Auth from redirecting to the backend.
-      const frontendHomeURL = new URL(
-        "/",
+      const frontendRedirectURL = new URL(
+        "/auth/redirect",
         window.location.origin
       ).toString();
 
       const { error } = await authClient.signIn.social({
         provider: "google",
-
-        // Redirect existing Google users to the frontend homepage.
-        callbackURL: frontendHomeURL,
-
-        // Redirect newly registered Google users to the same page.
-        newUserCallbackURL: frontendHomeURL,
+        callbackURL: frontendRedirectURL,
+        newUserCallbackURL: frontendRedirectURL,
       });
 
       if (error) {
@@ -233,12 +256,13 @@ export default function RegisterPage() {
     } catch (error) {
       console.error("Google registration error:", error);
 
-      setMessage(
+      const errorMessage =
         error instanceof Error
           ? error.message
-          : "Google registration failed. Please try again."
-      );
+          : "Google registration failed. Please try again.";
 
+      setMessage(errorMessage);
+      toast.error(errorMessage);
       setIsSubmitting(false);
     }
   };

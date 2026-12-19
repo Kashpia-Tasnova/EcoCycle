@@ -12,6 +12,7 @@ import {
   LogOut,
 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
+import toast from "react-hot-toast";
 
 const navLinks = [
   { name: "Home", href: "/" },
@@ -62,14 +63,25 @@ export default function Navbar() {
     setLoggingOut(true);
 
     try {
-      await authClient.signOut();
+      const { error } = await authClient.signOut();
+
+      if (error) {
+        toast.error(error.message || "Logout failed. Please try again.");
+        setLoggingOut(false);
+        return;
+      }
+
+      toast.success("You have logged out successfully!");
 
       setProfileMenuOpen(false);
       setMobileMenuOpen(false);
 
       router.replace("/login");
       router.refresh();
-    } catch {
+    } catch (error) {
+      console.error("Logout error:", error);
+
+      toast.error("Something went wrong while logging out. Please try again.");
       setLoggingOut(false);
     }
   };

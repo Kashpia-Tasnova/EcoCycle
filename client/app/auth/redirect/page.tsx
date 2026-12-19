@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { toast } from "react-hot-toast";
 import { authClient } from "@/lib/auth-client";
 
 export default function AuthRedirectPage() {
@@ -24,6 +25,7 @@ export default function AuthRedirectPage() {
         if (cancelled) return;
 
         if (error || !data?.user) {
+          toast.error("Google sign-in failed. Please try again.");
           router.replace("/login");
           return;
         }
@@ -32,14 +34,17 @@ export default function AuthRedirectPage() {
           data.user as typeof data.user & { role?: string }
         ).role;
 
+        let destination = "/dashboard";
+
         if (role === "admin") {
-          router.replace("/admin/dashboard");
+          destination = "/admin/dashboard";
         } else if (role === "operator") {
-          router.replace("/operator/dashboard");
-        } else {
-          router.replace("/");
+          destination = "/operator/dashboard";
         }
 
+        toast.success("Google login successful! Welcome to EcoCycle.");
+
+        router.replace(destination);
         router.refresh();
       } catch (error) {
         console.error("Authentication redirect error:", error);
@@ -49,6 +54,8 @@ export default function AuthRedirectPage() {
             "Unable to complete sign-in. Please try again."
           );
           setHasError(true);
+
+          toast.error("Unable to complete sign-in. Please try again.");
         }
       }
     };
