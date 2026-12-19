@@ -86,40 +86,41 @@ export default function RegisterPage() {
     }
   };
 
-  const uploadProfileImage = async (): Promise<UploadedProfileImage | null> => {
-    if (!profileImage) return null;
+  const uploadProfileImage =
+    async (): Promise<UploadedProfileImage | null> => {
+      if (!profileImage) return null;
 
-    setIsUploading(true);
+      setIsUploading(true);
 
-    try {
-      const formData = new FormData();
-      formData.append("profileImage", profileImage);
+      try {
+        const formData = new FormData();
+        formData.append("profileImage", profileImage);
 
-      const apiUrl =
-        process.env.NEXT_PUBLIC_API_URL ||
-        "http://localhost:5000";
+        const apiUrl =
+          process.env.NEXT_PUBLIC_API_URL ||
+          "http://localhost:5000";
 
-      const response = await fetch(
-        `${apiUrl}/api/uploads/profile-image`,
-        {
-          method: "POST",
-          body: formData,
-        }
-      );
-
-      const result: UploadResponse = await response.json();
-
-      if (!response.ok || !result.success || !result.data) {
-        throw new Error(
-          result.message || "Failed to upload profile image."
+        const response = await fetch(
+          `${apiUrl}/api/uploads/profile-image`,
+          {
+            method: "POST",
+            body: formData,
+          }
         );
-      }
 
-      return result.data;
-    } finally {
-      setIsUploading(false);
-    }
-  };
+        const result: UploadResponse = await response.json();
+
+        if (!response.ok || !result.success || !result.data) {
+          throw new Error(
+            result.message || "Failed to upload profile image."
+          );
+        }
+
+        return result.data;
+      } finally {
+        setIsUploading(false);
+      }
+    };
 
   const handleRegister = async (
     e: React.FormEvent<HTMLFormElement>
@@ -172,7 +173,7 @@ export default function RegisterPage() {
               imagePublicId: uploadedImage.publicId,
             }
           : {}),
-        callbackURL: "/dashboard",
+        callbackURL: "/",
       });
 
       if (error) {
@@ -189,7 +190,7 @@ export default function RegisterPage() {
 
       setMessage("Account created successfully! Redirecting...");
 
-      router.replace("/dashboard");
+      router.replace("/");
       router.refresh();
     } catch (error) {
       console.error("Registration error:", error);
@@ -211,7 +212,7 @@ export default function RegisterPage() {
     try {
       const { error } = await authClient.signIn.social({
         provider: "google",
-        callbackURL: "/dashboard",
+        callbackURL: "/",
       });
 
       if (error) {
