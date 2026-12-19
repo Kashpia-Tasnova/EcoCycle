@@ -3,6 +3,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { authClient } from "@/lib/auth-client";
 
 interface UploadedProfileImage {
   imageUrl: string;
@@ -16,6 +18,7 @@ interface UploadResponse {
 }
 
 export default function RegisterPage() {
+  const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [fullName, setFullName] = useState("");
@@ -26,11 +29,10 @@ export default function RegisterPage() {
 
   const [profileImage, setProfileImage] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState("");
-  const [uploadedProfileImage, setUploadedProfileImage] =
-    useState<UploadedProfileImage | null>(null);
 
   const [message, setMessage] = useState("");
   const [isUploading, setIsUploading] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     if (!profileImage) {
@@ -52,7 +54,6 @@ export default function RegisterPage() {
     if (!file) return;
 
     setMessage("");
-    setUploadedProfileImage(null);
 
     const allowedTypes = [
       "image/jpeg",
@@ -62,9 +63,7 @@ export default function RegisterPage() {
     ];
 
     if (!allowedTypes.includes(file.type)) {
-      setMessage(
-        "Please select a JPG, PNG, WebP, or AVIF image."
-      );
+      setMessage("Please select a JPG, PNG, WebP, or AVIF image.");
       e.target.value = "";
       return;
     }
@@ -80,7 +79,6 @@ export default function RegisterPage() {
 
   const handleRemoveImage = () => {
     setProfileImage(null);
-    setUploadedProfileImage(null);
     setMessage("");
 
     if (fileInputRef.current) {
@@ -88,34 +86,10 @@ export default function RegisterPage() {
     }
   };
 
-  const handleRegister = async (
-    e: React.FormEvent<HTMLFormElement>
-  ) => {
-    e.preventDefault();
-    setMessage("");
-
-    if (password !== confirmPassword) {
-      setMessage("Passwords do not match.");
-      return;
-    }
-
-    if (password.length < 8) {
-      setMessage("Password must contain at least 8 characters.");
-      return;
-    }
-
-    if (isUploading) return;
-
-    if (!profileImage) {
-      setUploadedProfileImage(null);
-      setMessage(
-        "Your information is validated. Account registration will be connected next. Profile image is optional."
-      );
-      return;
-    }
+  const uploadProfileImage = async (): Promise<UploadedProfileImage | null> => {
+    if (!profileImage) return null;
 
     setIsUploading(true);
-    setUploadedProfileImage(null);
 
     try {
       const formData = new FormData();
@@ -141,24 +115,120 @@ export default function RegisterPage() {
         );
       }
 
-      setUploadedProfileImage({
-        imageUrl: result.data.imageUrl,
-        publicId: result.data.publicId,
+      return result.data;
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  const handleRegister = async (
+    e: React.FormEvent<HTMLFormElement>
+  ) => {
+    e.preventDefault();
+    setMessage("");
+
+    if (fullName.trim().length < 2) {
+      setMessage("Please enter your full name.");
+      return;
+    }
+
+    if (phone.trim().length < 7) {
+      setMessage("Please enter a valid phone number.");
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      setMessage("Passwords do not match.");
+      return;
+    }
+
+    if (password.length < 8) {
+      setMessage("Password must contain at least 8 characters.");
+      return;
+    }
+
+    if (password.length > 128) {
+      setMessage("Password must not exceed 128 characters.");
+      return;
+    }
+
+    if (isSubmitting) return;
+
+    setIsSubmitting(true);
+
+    try {
+      // Upload the image only when the customer selected one.
+      const uploadedImage = await uploadProfileImage();
+
+      // Create the customer account through Better Auth.
+      const { data, error } = await authClient.signUp.email({
+        name: fullName.trim(),
+        email: email.trim().toLowerCase(),
+        password,
+        phone: phone.trim(),
+        ...(uploadedImage
+          ? {
+              image: uploadedImage.imageUrl,
+              imagePublicId: uploadedImage.publicId,
+            }
+          : {}),
+        callbackURL: "/dashboard",
       });
 
-      setMessage(
-        "Profile image uploaded successfully! Account registration will be connected next."
-      );
+      if (error) {
+        throw new Error(
+          error.message || "Registration failed. Please try again."
+        );
+      }
+
+      if (!data) {
+        throw new Error(
+          "Account creation could not be confirmed. Please try signing in."
+        );
+      }
+
+      setMessage("Account created successfully! Redirecting...");
+
+      router.replace("/dashboard");
+      router.refresh();
     } catch (error) {
-      console.error("Profile image upload error:", error);
+      console.error("Registration error:", error);
 
       setMessage(
         error instanceof Error
           ? error.message
-          : "Failed to upload profile image. Please try again."
+          : "Registration failed. Please try again."
       );
     } finally {
-      setIsUploading(false);
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleGoogleRegister = async () => {
+    setMessage("");
+    setIsSubmitting(true);
+
+    try {
+      const { error } = await authClient.signIn.social({
+        provider: "google",
+        callbackURL: "/dashboard",
+      });
+
+      if (error) {
+        throw new Error(
+          error.message || "Google registration failed."
+        );
+      }
+    } catch (error) {
+      console.error("Google registration error:", error);
+
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "Google registration failed. Please try again."
+      );
+
+      setIsSubmitting(false);
     }
   };
 
@@ -167,6 +237,8 @@ export default function RegisterPage() {
 
   const labelClass =
     "mb-1.5 block text-sm font-medium text-[#1B1C19]";
+
+  const isBusy = isSubmitting || isUploading;
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-[#FAF9F4] px-4 py-7 sm:py-9">
@@ -197,6 +269,7 @@ export default function RegisterPage() {
                 placeholder="Enter your full name"
                 autoComplete="name"
                 required
+                minLength={2}
                 className={inputClass}
               />
             </div>
@@ -233,6 +306,7 @@ export default function RegisterPage() {
                 placeholder="Enter your phone number"
                 autoComplete="tel"
                 required
+                minLength={7}
                 className={inputClass}
               />
             </div>
@@ -251,6 +325,7 @@ export default function RegisterPage() {
                 placeholder="Create a password"
                 autoComplete="new-password"
                 minLength={8}
+                maxLength={128}
                 required
                 className={inputClass}
               />
@@ -329,7 +404,8 @@ export default function RegisterPage() {
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
-                      className="text-sm font-semibold text-[#284615] hover:underline"
+                      disabled={isBusy}
+                      className="text-sm font-semibold text-[#284615] hover:underline disabled:opacity-50"
                     >
                       {profileImage ? "Change image" : "Choose image"}
                     </button>
@@ -338,7 +414,8 @@ export default function RegisterPage() {
                       <button
                         type="button"
                         onClick={handleRemoveImage}
-                        className="text-sm font-medium text-[#8A8F82] hover:text-[#1B1C19]"
+                        disabled={isBusy}
+                        className="text-sm font-medium text-[#8A8F82] hover:text-[#1B1C19] disabled:opacity-50"
                       >
                         Remove
                       </button>
@@ -351,16 +428,11 @@ export default function RegisterPage() {
                     type="file"
                     accept="image/png,image/jpeg,image/webp,image/avif"
                     onChange={handleImageChange}
+                    disabled={isBusy}
                     className="hidden"
                   />
                 </div>
               </div>
-
-              {uploadedProfileImage && (
-                <p className="mt-2 text-xs text-[#284615]">
-                  Profile image successfully uploaded to Cloudinary.
-                </p>
-              )}
             </div>
 
             {/* Message */}
@@ -377,10 +449,14 @@ export default function RegisterPage() {
             {/* Register Button */}
             <button
               type="submit"
-              disabled={isUploading}
+              disabled={isBusy}
               className="w-full rounded-lg bg-[#284615] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#3F5E2A] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {isUploading ? "Uploading image..." : "Create Account"}
+              {isUploading
+                ? "Uploading image..."
+                : isSubmitting
+                  ? "Creating account..."
+                  : "Create Account"}
             </button>
           </form>
 
@@ -394,12 +470,9 @@ export default function RegisterPage() {
           {/* Google Registration */}
           <button
             type="button"
-            onClick={() =>
-              setMessage(
-                "Google registration will be connected with authentication."
-              )
-            }
-            className="flex w-full items-center justify-center gap-3 rounded-lg border border-[#C3C8BA] bg-white px-4 py-2.5 text-sm font-semibold text-[#1B1C19] transition hover:bg-[#F5F4EF]"
+            onClick={handleGoogleRegister}
+            disabled={isBusy}
+            className="flex w-full items-center justify-center gap-3 rounded-lg border border-[#C3C8BA] bg-white px-4 py-2.5 text-sm font-semibold text-[#1B1C19] transition hover:bg-[#F5F4EF] disabled:cursor-not-allowed disabled:opacity-60"
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
