@@ -34,7 +34,7 @@ export default function AuthRedirectPage() {
           data.user as typeof data.user & { role?: string }
         ).role;
 
-        let destination = "/dashboard";
+        let destination = "/customer/dashboard";
 
         if (role === "admin") {
           destination = "/admin/dashboard";
