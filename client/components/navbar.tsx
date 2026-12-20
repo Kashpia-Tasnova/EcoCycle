@@ -55,7 +55,7 @@ export default function Navbar() {
       ? "/admin/dashboard"
       : userRole === "operator"
         ? "/operator/dashboard"
-        : "/dashboard";
+        : "/customer/dashboard";
 
   const handleLogout = async () => {
     if (loggingOut) return;
