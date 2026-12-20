@@ -13,6 +13,7 @@ import { createAuth } from "./config/auth.js";
 import categoryRoutes from "./routes/category.routes.js";
 import uploadRoutes from "./routes/upload.routes.js";
 import userRoutes from "./routes/user.routes.js";
+import wasteRequestRoutes from "./routes/waste-request.routes.js";
 
 const app = express();
 
@@ -120,13 +121,16 @@ const startServer = async () => {
     app.use("/api/users", userRoutes);
     app.use("/api/categories", categoryRoutes);
     app.use("/api/uploads", uploadRoutes);
+    app.use("/api/waste-requests", wasteRequestRoutes);
 
     app.listen(PORT, () => {
       console.log(`EcoCycle server running on port ${PORT}`);
       console.log("Better Auth is configured.");
       console.log("JWT authentication is configured.");
       console.log("User routes are configured.");
+      console.log("Category routes are configured.");
       console.log("Cloudinary upload routes are configured.");
+      console.log("Waste request routes are configured.");
     });
   } catch (error) {
     console.error("Failed to start EcoCycle server:", error);
