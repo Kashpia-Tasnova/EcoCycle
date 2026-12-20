@@ -1,3 +1,4 @@
+
 import type { Metadata } from "next";
 import {
   Plus_Jakarta_Sans,
@@ -6,6 +7,7 @@ import {
 } from "next/font/google";
 
 import SiteChrome from "@/components/site-chrome";
+import SiteFooter from "@/components/site-footer";
 import RecyclingAIButton from "@/components/recycling-ai-button";
 import { Toaster } from "react-hot-toast";
 
@@ -52,6 +54,8 @@ export default function RootLayout({
         <SiteChrome />
 
         <main className="flex-1">{children}</main>
+
+        <SiteFooter />
 
         <RecyclingAIButton />
 
