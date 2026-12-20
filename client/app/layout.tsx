@@ -1,4 +1,3 @@
-
 import type { Metadata } from "next";
 import {
   Plus_Jakarta_Sans,
@@ -6,8 +5,7 @@ import {
   JetBrains_Mono,
 } from "next/font/google";
 
-import Navbar from "@/components/navbar";
-import Footer from "@/components/footer";
+import SiteChrome from "@/components/site-chrome";
 import RecyclingAIButton from "@/components/recycling-ai-button";
 import { Toaster } from "react-hot-toast";
 
@@ -51,11 +49,9 @@ export default function RootLayout({
       className={`${plusJakartaSans.variable} ${inter.variable} ${jetBrainsMono.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col">
-        <Navbar />
+        <SiteChrome />
 
         <main className="flex-1">{children}</main>
-
-        <Footer />
 
         <RecyclingAIButton />
 

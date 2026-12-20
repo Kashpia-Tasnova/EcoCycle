@@ -2,12 +2,14 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import {
   Activity,
   ArrowDownRight,
+  ArrowLeft,
   ArrowRight,
   Bell,
   CalendarDays,
@@ -21,7 +23,6 @@ import {
   Menu,
   PackageCheck,
   Recycle,
-  Settings,
   Truck,
   UserRound,
   Wallet,
@@ -146,7 +147,8 @@ function DashboardSkeleton() {
     <div className="min-h-screen animate-pulse bg-[#FAF9F4] p-5 md:p-8">
       <div className="mx-auto max-w-7xl space-y-8">
         <div className="h-10 w-64 rounded-xl bg-[#E9E8DF]" />
-        <div className="h-56 rounded-3xl bg-[#E9E8DF]" />
+        <div className="h-40 rounded-3xl bg-[#E9E8DF]" />
+
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
           {Array.from({ length: 6 }).map((_, index) => (
             <div
@@ -155,6 +157,7 @@ function DashboardSkeleton() {
             />
           ))}
         </div>
+
         <div className="h-72 rounded-3xl bg-[#E9E8DF]" />
       </div>
     </div>
@@ -224,6 +227,14 @@ export default function CustomerDashboard() {
     void loadProfile();
   }, [loadProfile]);
 
+  const handleBack = () => {
+    if (window.history.length > 1) {
+      router.back();
+    } else {
+      router.push("/");
+    }
+  };
+
   const handleLogout = async () => {
     try {
       await authClient.signOut();
@@ -284,21 +295,21 @@ export default function CustomerDashboard() {
         {/* Desktop sidebar */}
         <aside className="sticky top-0 hidden h-screen w-[260px] shrink-0 flex-col border-r border-[#E8E6DC] bg-white px-5 py-7 lg:flex">
           <Link href="/" className="flex items-center gap-3 px-2">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#284615] text-white">
-              <Recycle size={24} />
-            </div>
+            <Image
+              src="/images/ecocycle-logo.png"
+              alt="EcoCycle logo"
+              width={44}
+              height={44}
+              priority
+              className="h-11 w-11 object-contain"
+            />
 
-            <div>
-              <p className="font-[family-name:var(--font-plus-jakarta-sans)] text-xl font-extrabold tracking-tight text-[#284615]">
-                EcoCycle
-              </p>
-              <p className="text-[11px] font-medium tracking-wide text-[#74796D]">
-                CUSTOMER PORTAL
-              </p>
-            </div>
+            <span className="font-[family-name:var(--font-plus-jakarta-sans)] text-xl font-extrabold tracking-tight text-[#284615]">
+              EcoCycle
+            </span>
           </Link>
 
-          <div className="mt-12">
+          <div className="mt-12 mb-3">
             <p className="mb-4 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-[#929589]">
               Workspace
             </p>
@@ -319,6 +330,7 @@ export default function CustomerDashboard() {
                   >
                     <Icon size={18} />
                     {item.label}
+
                     {item.active && (
                       <span className="ml-auto h-1.5 w-1.5 rounded-full bg-white" />
                     )}
@@ -333,17 +345,29 @@ export default function CustomerDashboard() {
               <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#E6EBDD] text-[#284615]">
                 <Leaf size={19} />
               </div>
+
               <p className="mt-3 text-sm font-bold text-[#284615]">
                 Small actions, greener communities.
               </p>
+
               <p className="mt-1 text-xs leading-5 text-[#74796D]">
                 Manage your waste responsibly with EcoCycle.
               </p>
             </div>
 
+            {/* Back button */}
+            <button
+              type="button"
+              onClick={handleBack}
+              className="mb-2 mt-5 flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-[#556349] transition hover:bg-[#F0F2EB] hover:text-[#284615]"
+            >
+              <ArrowLeft size={18} />
+              Back
+            </button>
+
             <Link
               href="/"
-              className="mt-5 flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-[#62685A] transition hover:bg-[#F5F4EF] hover:text-[#284615]"
+              className="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-[#62685A] transition hover:bg-[#F5F4EF] hover:text-[#284615]"
             >
               <ArrowDownRight size={18} />
               Public Website
@@ -383,9 +407,15 @@ export default function CustomerDashboard() {
               >
                 <div className="flex items-center justify-between">
                   <Link href="/" className="flex items-center gap-3">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#284615] text-white">
-                      <Recycle size={22} />
-                    </div>
+                    <Image
+                      src="/images/ecocycle-logo.png"
+                      alt="EcoCycle logo"
+                      width={44}
+                      height={44}
+                      priority
+                      className="h-11 w-11 object-contain"
+                    />
+
                     <span className="text-xl font-extrabold text-[#284615]">
                       EcoCycle
                     </span>
@@ -428,8 +458,22 @@ export default function CustomerDashboard() {
                 </nav>
 
                 <div className="mt-auto space-y-2">
+                  {/* Back button */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      handleBack();
+                    }}
+                    className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-[#556349] transition hover:bg-[#F0F2EB] hover:text-[#284615]"
+                  >
+                    <ArrowLeft size={18} />
+                    Back
+                  </button>
+
                   <Link
                     href="/"
+                    onClick={() => setMobileMenuOpen(false)}
                     className="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-[#62685A] hover:bg-[#F5F4EF]"
                   >
                     <ArrowDownRight size={18} />
@@ -468,6 +512,7 @@ export default function CustomerDashboard() {
                 <p className="font-[family-name:var(--font-plus-jakarta-sans)] text-lg font-bold text-[#1B1C19]">
                   Dashboard Overview
                 </p>
+
                 <p className="hidden text-xs text-[#74796D] sm:block">
                   Your personal EcoCycle workspace
                 </p>
@@ -501,18 +546,22 @@ export default function CustomerDashboard() {
                         <h3 className="font-bold text-[#1B1C19]">
                           Notifications
                         </h3>
+
                         <span className="rounded-full bg-[#F5F4EF] px-2.5 py-1 text-[10px] font-semibold text-[#74796D]">
                           0 new
                         </span>
                       </div>
+
                       <div className="py-8 text-center">
                         <Bell
                           size={25}
                           className="mx-auto text-[#A3A797]"
                         />
+
                         <p className="mt-3 text-sm font-semibold text-[#556349]">
                           You're all caught up
                         </p>
+
                         <p className="mt-1 text-xs text-[#929589]">
                           New updates will appear here.
                         </p>
@@ -530,6 +579,8 @@ export default function CustomerDashboard() {
                     setProfileMenuOpen(!profileMenuOpen);
                     setNotificationsOpen(false);
                   }}
+                  aria-expanded={profileMenuOpen}
+                  aria-label="Open profile menu"
                   className="flex items-center gap-2 rounded-xl p-1.5 transition hover:bg-[#F0EFE8] sm:gap-3"
                 >
                   <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-[#E6EBDD] text-xs font-bold text-[#284615]">
@@ -548,6 +599,7 @@ export default function CustomerDashboard() {
                     <p className="max-w-[130px] truncate text-xs font-bold text-[#1B1C19]">
                       {profile.name}
                     </p>
+
                     <p className="text-[10px] capitalize text-[#74796D]">
                       Customer
                     </p>
@@ -571,6 +623,7 @@ export default function CustomerDashboard() {
                         <p className="truncate text-sm font-bold text-[#1B1C19]">
                           {profile.name}
                         </p>
+
                         <p className="truncate text-xs text-[#74796D]">
                           {profile.email}
                         </p>
@@ -581,8 +634,8 @@ export default function CustomerDashboard() {
                         onClick={() => setProfileMenuOpen(false)}
                         className="mt-1 flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-[#556349] hover:bg-[#F5F4EF]"
                       >
-                        <Settings size={16} />
-                        Account settings
+                        <UserRound size={16} />
+                        My Profile
                       </Link>
 
                       <button
@@ -607,22 +660,23 @@ export default function CustomerDashboard() {
               initial="hidden"
               animate="visible"
               transition={{ duration: 0.45 }}
-              className="relative isolate overflow-hidden rounded-[28px] bg-[#284615] px-6 py-9 text-white shadow-sm sm:px-9 sm:py-11 lg:px-12"
+              className="relative isolate overflow-hidden rounded-[24px] bg-[#284615] px-6 py-6 text-white shadow-sm sm:px-8 sm:py-7 lg:px-10"
             >
               <div className="pointer-events-none absolute -right-12 -top-24 -z-10 h-72 w-72 rounded-full border-[38px] border-white/[0.06]" />
+
               <div className="pointer-events-none absolute -bottom-32 right-44 -z-10 h-64 w-64 rounded-full bg-white/[0.04]" />
 
               <div className="relative max-w-2xl">
-                <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[11px] font-semibold tracking-wide text-[#E4EBD9]">
+                <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[11px] font-semibold tracking-wide text-[#E4EBD9]">
                   <Leaf size={13} />
                   YOUR SUSTAINABLE JOURNEY
                 </div>
 
-                <h1 className="font-[family-name:var(--font-plus-jakarta-sans)] text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl lg:text-[42px]">
+                <h1 className="font-[family-name:var(--font-plus-jakarta-sans)] text-2xl font-extrabold leading-tight tracking-tight sm:text-3xl lg:text-[36px]">
                   {getGreeting()}, {firstName}!
                 </h1>
 
-                <p className="mt-4 max-w-xl text-sm leading-7 text-white/75 sm:text-base">
+                <p className="mt-3 max-w-xl text-sm leading-6 text-white/75">
                   Welcome to your EcoCycle dashboard. Keep track of your
                   collection requests, manage your pickups, and make every
                   contribution count toward a cleaner community.
@@ -630,15 +684,14 @@ export default function CustomerDashboard() {
 
                 <Link
                   href="/customer/dashboard/request-pickup"
-                  className="mt-7 inline-flex items-center gap-2 rounded-xl bg-[#F5F4EF] px-5 py-3.5 text-sm font-bold text-[#284615] shadow-sm transition hover:-translate-y-0.5 hover:bg-white"
+                  className="mt-5 inline-flex items-center rounded-xl bg-[#F5F4EF] px-5 py-3 text-sm font-bold text-[#284615] shadow-sm transition hover:-translate-y-0.5 hover:bg-white"
                 >
                   Request Waste Pickup
-                  <ArrowRight size={17} />
                 </Link>
               </div>
             </motion.section>
 
-            {/* Summary heading */}
+            {/* Summary */}
             <motion.section
               variants={fadeUp}
               initial="hidden"
@@ -650,10 +703,12 @@ export default function CustomerDashboard() {
                   <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#7D856F]">
                     YOUR ACTIVITY
                   </p>
+
                   <h2 className="mt-1 font-[family-name:var(--font-plus-jakarta-sans)] text-xl font-bold text-[#1B1C19] sm:text-2xl">
                     Your collection summary
                   </h2>
                 </div>
+
                 <p className="text-xs text-[#929589]">
                   Your activity overview
                 </p>
@@ -678,6 +733,7 @@ export default function CustomerDashboard() {
                         <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#F0F2EB] text-[#284615] transition group-hover:bg-[#284615] group-hover:text-white">
                           <Icon size={20} />
                         </div>
+
                         <span className="rounded-full bg-[#F5F4EF] px-2.5 py-1 text-[10px] font-semibold text-[#929589]">
                           Coming soon
                         </span>
@@ -686,9 +742,11 @@ export default function CustomerDashboard() {
                       <p className="mt-5 text-sm font-medium text-[#74796D]">
                         {card.label}
                       </p>
+
                       <p className="mt-1 font-[family-name:var(--font-plus-jakarta-sans)] text-3xl font-extrabold tracking-tight text-[#1B1C19]">
                         {card.value}
                       </p>
+
                       <p className="mt-1 text-xs text-[#929589]">
                         {card.description}
                       </p>
@@ -698,7 +756,7 @@ export default function CustomerDashboard() {
               </div>
             </motion.section>
 
-            {/* Request status and activity */}
+            {/* Request status and recent activity */}
             <section className="grid grid-cols-1 gap-6 xl:grid-cols-5">
               <motion.div
                 variants={fadeUp}
@@ -711,10 +769,12 @@ export default function CustomerDashboard() {
                   <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F0F2EB] text-[#284615]">
                     <Activity size={19} />
                   </div>
+
                   <div>
                     <h2 className="font-[family-name:var(--font-plus-jakarta-sans)] text-base font-bold text-[#1B1C19]">
                       Request status
                     </h2>
+
                     <p className="text-xs text-[#929589]">
                       Overview of your pickups
                     </p>
@@ -725,9 +785,11 @@ export default function CustomerDashboard() {
                   <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#E6EBDD] text-[#284615]">
                     <PackageCheck size={25} />
                   </div>
+
                   <p className="mt-4 text-sm font-bold text-[#3D4934]">
                     No request activity yet
                   </p>
+
                   <p className="mx-auto mt-2 max-w-[240px] text-xs leading-5 text-[#858A7D]">
                     Once you submit a waste collection request, its status
                     and progress will appear here.
@@ -755,6 +817,7 @@ export default function CustomerDashboard() {
                     <h2 className="font-[family-name:var(--font-plus-jakarta-sans)] text-base font-bold text-[#1B1C19]">
                       Recent collection requests
                     </h2>
+
                     <p className="mt-1 text-xs text-[#929589]">
                       Track your latest waste collection activity
                     </p>
@@ -782,9 +845,11 @@ export default function CustomerDashboard() {
                     <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-[#F0F2EB] text-[#556349]">
                       <Truck size={22} />
                     </div>
+
                     <p className="mt-4 text-sm font-bold text-[#3D4934]">
                       No collection requests found
                     </p>
+
                     <p className="mt-1 text-xs text-[#929589]">
                       Your submitted requests will appear here.
                     </p>
@@ -801,6 +866,7 @@ export default function CustomerDashboard() {
                     <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#7D856F]">
                       ACCOUNT
                     </p>
+
                     <h2 className="mt-1 font-[family-name:var(--font-plus-jakarta-sans)] text-lg font-bold text-[#1B1C19]">
                       Your account
                     </h2>
@@ -811,13 +877,17 @@ export default function CustomerDashboard() {
                   </div>
                 </div>
 
+                {/* Smaller account profile image */}
                 <div className="mt-6 flex items-center gap-4">
-                  <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-[#E6EBDD] text-lg font-bold text-[#284615]">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#E6EBDD] text-sm font-bold text-[#284615]">
                     {profile.image ? (
                       <img
                         src={profile.image}
-                        alt={profile.name}
+                        alt={`${profile.name}'s profile`}
                         className="h-full w-full object-cover"
+                        onError={(event) => {
+                          event.currentTarget.style.display = "none";
+                        }}
                       />
                     ) : (
                       getInitials(profile.name)
@@ -828,9 +898,11 @@ export default function CustomerDashboard() {
                     <p className="truncate font-bold text-[#1B1C19]">
                       {profile.name}
                     </p>
+
                     <p className="truncate text-xs text-[#74796D]">
                       {profile.email}
                     </p>
+
                     <span className="mt-1 inline-flex rounded-full bg-[#EDF2E8] px-2.5 py-1 text-[10px] font-bold capitalize text-[#45652E]">
                       {profile.role || "Customer"}
                     </span>
@@ -840,12 +912,15 @@ export default function CustomerDashboard() {
                 <div className="mt-5 space-y-3 border-t border-[#EEEDE6] pt-5">
                   <div className="flex items-center justify-between gap-3 text-sm">
                     <span className="text-[#858A7D]">Phone number</span>
+
                     <span className="font-medium text-[#3D4934]">
                       {profile.phone || "Not added"}
                     </span>
                   </div>
+
                   <div className="flex items-center justify-between gap-3 text-sm">
                     <span className="text-[#858A7D]">Account type</span>
+
                     <span className="font-medium capitalize text-[#3D4934]">
                       {profile.role || "Customer"}
                     </span>
@@ -861,13 +936,16 @@ export default function CustomerDashboard() {
                 </Link>
               </div>
 
+              {/* Explore EcoCycle */}
               <div className="rounded-2xl border border-[#E8E6DC] bg-white p-6">
                 <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#7D856F]">
                   GET STARTED
                 </p>
+
                 <h2 className="mt-1 font-[family-name:var(--font-plus-jakarta-sans)] text-lg font-bold text-[#1B1C19]">
                   Explore EcoCycle
                 </h2>
+
                 <p className="mt-2 text-sm leading-6 text-[#74796D]">
                   Discover how our services make responsible waste
                   management easier for your home and community.
@@ -882,15 +960,18 @@ export default function CustomerDashboard() {
                       <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F0F2EB] text-[#284615]">
                         <Truck size={19} />
                       </div>
+
                       <div>
                         <p className="text-sm font-bold text-[#35412E]">
                           Our Services
                         </p>
+
                         <p className="mt-0.5 text-xs text-[#929589]">
                           Explore collection services
                         </p>
                       </div>
                     </div>
+
                     <ArrowRight
                       size={17}
                       className="text-[#929589] transition group-hover:translate-x-1 group-hover:text-[#284615]"
@@ -905,15 +986,18 @@ export default function CustomerDashboard() {
                       <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F0F2EB] text-[#284615]">
                         <Recycle size={19} />
                       </div>
+
                       <div>
                         <p className="text-sm font-bold text-[#35412E]">
                           Waste Categories
                         </p>
+
                         <p className="mt-0.5 text-xs text-[#929589]">
                           Learn how to sort your waste
                         </p>
                       </div>
                     </div>
+
                     <ArrowRight
                       size={17}
                       className="text-[#929589] transition group-hover:translate-x-1 group-hover:text-[#284615]"
@@ -930,10 +1014,12 @@ export default function CustomerDashboard() {
                   <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white text-[#45652E]">
                     <Leaf size={21} />
                   </div>
+
                   <div>
                     <h2 className="font-[family-name:var(--font-plus-jakarta-sans)] text-base font-bold text-[#284615]">
                       Every responsible action makes a difference.
                     </h2>
+
                     <p className="mt-1 max-w-xl text-sm leading-6 text-[#68745D]">
                       Thank you for being part of a cleaner, more
                       sustainable community. Let's make every pickup count.
