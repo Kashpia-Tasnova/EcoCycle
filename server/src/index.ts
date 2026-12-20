@@ -14,6 +14,7 @@ import categoryRoutes from "./routes/category.routes.js";
 import uploadRoutes from "./routes/upload.routes.js";
 import userRoutes from "./routes/user.routes.js";
 import wasteRequestRoutes from "./routes/waste-request.routes.js";
+import adminDashboardRoutes from "./routes/admin-dashboard.routes.js";
 
 const app = express();
 
@@ -122,6 +123,7 @@ const startServer = async () => {
     app.use("/api/categories", categoryRoutes);
     app.use("/api/uploads", uploadRoutes);
     app.use("/api/waste-requests", wasteRequestRoutes);
+    app.use("/api/admin/dashboard", adminDashboardRoutes);
 
     app.listen(PORT, () => {
       console.log(`EcoCycle server running on port ${PORT}`);
@@ -131,6 +133,7 @@ const startServer = async () => {
       console.log("Category routes are configured.");
       console.log("Cloudinary upload routes are configured.");
       console.log("Waste request routes are configured.");
+      console.log("Admin dashboard statistics routes are configured.");
     });
   } catch (error) {
     console.error("Failed to start EcoCycle server:", error);
