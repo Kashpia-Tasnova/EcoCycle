@@ -51,7 +51,7 @@ export default function LoginPage() {
       } else if (role === "operator") {
         router.replace("/operator/dashboard");
       } else {
-        router.replace("/");
+        router.replace("/customer/dashboard");
       }
 
       router.refresh();

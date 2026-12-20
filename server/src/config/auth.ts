@@ -24,7 +24,6 @@ export const createAuth = (db: Db) => {
 
     user: {
       additionalFields: {
-        // Every public registration automatically creates a Customer.
         role: {
           type: "string",
           required: false,
@@ -32,16 +31,12 @@ export const createAuth = (db: Db) => {
           input: false,
         },
 
-        // Phone is optional in the authentication schema
-        // because Google does not provide it automatically.
-        // The normal registration form can still require it.
         phone: {
           type: "string",
           required: false,
           input: true,
         },
 
-        // Cloudinary public ID for optional profile image management.
         imagePublicId: {
           type: "string",
           required: false,
@@ -61,6 +56,19 @@ export const createAuth = (db: Db) => {
           }
         : {},
 
-    plugins: [jwt()],
+    plugins: [
+      jwt({
+        jwt: {
+          definePayload: ({ user }) => ({
+            id: user.id,
+            name: user.name,
+            email: user.email,
+            role: user.role,
+            phone: user.phone,
+            image: user.image,
+          }),
+        },
+      }),
+    ],
   });
 };

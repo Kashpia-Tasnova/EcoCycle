@@ -1,35 +1,52 @@
 
 import type { Request, Response, NextFunction } from "express";
-import { fromNodeHeaders } from "better-auth/node";
+import {
+  createRemoteJWKSet,
+  jwtVerify,
+} from "jose";
 
-import type { createAuth } from "../config/auth.js";
-
-type AuthInstance = ReturnType<typeof createAuth>;
-
-type AuthSession = NonNullable<
-  Awaited<ReturnType<AuthInstance["api"]["getSession"]>>
->;
+interface AuthenticatedUser {
+  id: string;
+  sub: string;
+  name?: string;
+  email?: string;
+  role?: string;
+  phone?: string;
+  image?: string | null;
+}
 
 declare global {
   namespace Express {
     interface Request {
-      user?: AuthSession["user"];
+      user?: AuthenticatedUser;
     }
   }
 }
 
-export const createAuthMiddleware = (auth: AuthInstance) => {
+export const createAuthMiddleware = () => {
+  const baseURL = process.env.BETTER_AUTH_URL;
+
+  if (!baseURL) {
+    throw new Error(
+      "BETTER_AUTH_URL is not defined in environment variables."
+    );
+  }
+
+  const issuer = baseURL.replace(/\/+$/, "");
+
+  const JWKS = createRemoteJWKSet(
+    new URL("/api/auth/jwks", issuer)
+  );
+
   const requireAuth = async (
     req: Request,
     res: Response,
     next: NextFunction
   ): Promise<void> => {
     try {
-      const session = await auth.api.getSession({
-        headers: fromNodeHeaders(req.headers),
-      });
+      const authorization = req.headers.authorization;
 
-      if (!session) {
+      if (!authorization?.startsWith("Bearer ")) {
         res.status(401).json({
           success: false,
           message: "Authentication required. Please log in.",
@@ -37,15 +54,64 @@ export const createAuthMiddleware = (auth: AuthInstance) => {
         return;
       }
 
-      req.user = session.user;
+      const token = authorization.slice(7).trim();
+
+      if (!token) {
+        res.status(401).json({
+          success: false,
+          message: "Authentication token is missing.",
+        });
+        return;
+      }
+
+      const { payload } = await jwtVerify(token, JWKS, {
+        issuer,
+        audience: issuer,
+      });
+
+      if (
+        typeof payload.sub !== "string" ||
+        !payload.sub ||
+        typeof payload.id !== "string" ||
+        payload.id !== payload.sub
+      ) {
+        res.status(401).json({
+          success: false,
+          message: "Invalid authentication token.",
+        });
+        return;
+      }
+
+      req.user = {
+        id: payload.id,
+        sub: payload.sub,
+        name:
+          typeof payload.name === "string"
+            ? payload.name
+            : undefined,
+        email:
+          typeof payload.email === "string"
+            ? payload.email
+            : undefined,
+        role:
+          typeof payload.role === "string"
+            ? payload.role
+            : undefined,
+        phone:
+          typeof payload.phone === "string"
+            ? payload.phone
+            : undefined,
+        image:
+          typeof payload.image === "string"
+            ? payload.image
+            : null,
+      };
 
       next();
-    } catch (error) {
-      console.error("Authentication middleware error:", error);
-
-      res.status(500).json({
+    } catch {
+      res.status(401).json({
         success: false,
-        message: "Unable to verify authentication.",
+        message: "Invalid or expired authentication token.",
       });
     }
   };
@@ -64,11 +130,9 @@ export const createAuthMiddleware = (auth: AuthInstance) => {
         return;
       }
 
-      const userRole = req.user.role;
-
       if (
-        typeof userRole !== "string" ||
-        !allowedRoles.includes(userRole)
+        !req.user.role ||
+        !allowedRoles.includes(req.user.role)
       ) {
         res.status(403).json({
           success: false,

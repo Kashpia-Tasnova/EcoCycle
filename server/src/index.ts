@@ -12,6 +12,7 @@ import type { Db } from "mongodb";
 import { createAuth } from "./config/auth.js";
 import categoryRoutes from "./routes/category.routes.js";
 import uploadRoutes from "./routes/upload.routes.js";
+import userRoutes from "./routes/user.routes.js";
 
 const app = express();
 
@@ -22,8 +23,6 @@ dns.setServers(["8.8.8.8", "1.1.1.1"]);
 /**
  * Remove authentication records that reference users
  * that no longer exist in the user collection.
- *
- * This handles manually deleted users in MongoDB Atlas.
  */
 const cleanupOrphanedAuthRecords = async (
   db: Db
@@ -32,10 +31,8 @@ const cleanupOrphanedAuthRecords = async (
   const accounts = db.collection("account");
   const sessions = db.collection("session");
 
-  // Get all existing user IDs.
   const existingUserIds = await users.distinct("_id");
 
-  // Remove Google and other OAuth accounts with missing users.
   const accountResult = await accounts.deleteMany({
     userId: {
       $exists: true,
@@ -44,7 +41,6 @@ const cleanupOrphanedAuthRecords = async (
     },
   });
 
-  // Remove sessions with missing users.
   const sessionResult = await sessions.deleteMany({
     userId: {
       $exists: true,
@@ -85,17 +81,13 @@ const startServer = async () => {
 
     const db = await connectDB();
 
-    // Run cleanup when the backend starts.
+    // Clean up orphaned authentication records at startup.
     await cleanupOrphanedAuthRecords(db);
 
     const auth = createAuth(db);
 
     /**
-     * Run cleanup immediately before Better Auth processes
-     * Google's OAuth callback.
-     *
-     * This means manually deleted Google users can register
-     * again without restarting the backend.
+     * Clean up orphaned records before Google's OAuth callback.
      */
     app.all(
       "/api/auth/callback/google",
@@ -119,18 +111,21 @@ const startServer = async () => {
       }
     );
 
-    // Better Auth routes.
+    // Better Auth endpoints.
     app.all("/api/auth/{*any}", toNodeHandler(auth));
 
     app.use(express.json());
 
     // Application routes.
+    app.use("/api/users", userRoutes);
     app.use("/api/categories", categoryRoutes);
     app.use("/api/uploads", uploadRoutes);
 
     app.listen(PORT, () => {
       console.log(`EcoCycle server running on port ${PORT}`);
       console.log("Better Auth is configured.");
+      console.log("JWT authentication is configured.");
+      console.log("User routes are configured.");
       console.log("Cloudinary upload routes are configured.");
     });
   } catch (error) {
