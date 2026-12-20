@@ -193,7 +193,7 @@ export default function RegisterPage() {
               imagePublicId: uploadedImage.publicId,
             }
           : {}),
-        callbackURL: "/dashboard",
+        callbackURL: "/customer/dashboard",
       });
 
       if (error) {
@@ -216,7 +216,7 @@ export default function RegisterPage() {
 
       // Give the success toast time to appear before navigation.
       setTimeout(() => {
-        router.replace("/dashboard");
+        router.replace("/customer/dashboard");
       }, 800);
     } catch (error) {
       console.error("Registration error:", error);
