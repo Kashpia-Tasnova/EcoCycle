@@ -1,9 +1,15 @@
+
 import { Router } from "express";
 
 import {
   createWasteRequest,
   getMyWasteRequestById,
   getMyWasteRequests,
+  getAllWasteRequests,
+  getWasteRequestByIdForAdmin,
+  approveWasteRequest,
+  reassignWasteRequestOperator,
+  rejectWasteRequest,
 } from "../controllers/waste-request.controller.js";
 
 import { createAuthMiddleware } from "../middleware/auth.middleware.js";
@@ -12,15 +18,63 @@ const router = Router();
 
 const { requireAuth, requireRole } = createAuthMiddleware();
 
-router.use(requireAuth, requireRole("customer"));
+// All waste request routes require authentication.
+router.use(requireAuth);
 
-// POST /api/waste-requests
-router.post("/", createWasteRequest);
+// -----------------------------------------------------------------------------
+// CUSTOMER ROUTES
+// -----------------------------------------------------------------------------
 
-// GET /api/waste-requests
-router.get("/", getMyWasteRequests);
+router.post(
+  "/",
+  requireRole("customer"),
+  createWasteRequest
+);
 
-// GET /api/waste-requests/:id
-router.get("/:id", getMyWasteRequestById);
+router.get(
+  "/",
+  requireRole("customer"),
+  getMyWasteRequests
+);
+
+router.get(
+  "/:id",
+  requireRole("customer"),
+  getMyWasteRequestById
+);
+
+// -----------------------------------------------------------------------------
+// ADMIN ROUTES
+// -----------------------------------------------------------------------------
+
+router.get(
+  "/admin/all",
+  requireRole("admin"),
+  getAllWasteRequests
+);
+
+router.get(
+  "/admin/:id",
+  requireRole("admin"),
+  getWasteRequestByIdForAdmin
+);
+
+router.patch(
+  "/admin/:id/approve",
+  requireRole("admin"),
+  approveWasteRequest
+);
+
+router.patch(
+  "/admin/:id/reassign",
+  requireRole("admin"),
+  reassignWasteRequestOperator
+);
+
+router.patch(
+  "/admin/:id/reject",
+  requireRole("admin"),
+  rejectWasteRequest
+);
 
 export default router;

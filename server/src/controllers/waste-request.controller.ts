@@ -3,12 +3,16 @@ import type { Request, Response } from "express";
 import { randomBytes } from "node:crypto";
 import { ObjectId } from "mongodb";
 
+import { getDB } from "../config/db.js";
 import { getCategoryCollection } from "../repositories/category.repository.js";
+import { getOperatorById } from "../repositories/operator.repository.js";
 import { getWasteRequestCollection } from "../repositories/waste-request.repository.js";
 
 import type {
   WasteRequest,
   WasteRequestItem,
+  WasteRequestStatus,
+  PaymentStatus,
 } from "../types/waste-request.types.js";
 
 interface RequestItemInput {
@@ -26,7 +30,6 @@ interface AddressInput {
   additionalDetails?: string;
 }
 
-// Generate a unique, readable request number.
 const generateRequestNumber = async (): Promise<string> => {
   const collection = getWasteRequestCollection();
 
@@ -40,9 +43,7 @@ const generateRequestNumber = async (): Promise<string> => {
       String(date.getDate()).padStart(2, "0"),
     ].join("");
 
-    const randomPart = randomBytes(3)
-      .toString("hex")
-      .toUpperCase();
+    const randomPart = randomBytes(3).toString("hex").toUpperCase();
 
     requestNumber = `ECO-${datePart}-${randomPart}`;
   } while (await collection.findOne({ requestNumber }));
@@ -50,7 +51,65 @@ const generateRequestNumber = async (): Promise<string> => {
   return requestNumber;
 };
 
-// Create a waste collection request.
+const escapeRegex = (value: string): string =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const getValidRequestId = (
+  req: Request,
+  res: Response
+): ObjectId | null => {
+  const id = req.params.id;
+
+  if (typeof id !== "string" || !ObjectId.isValid(id)) {
+    res.status(400).json({
+      success: false,
+      message: "Invalid waste request ID.",
+    });
+    return null;
+  }
+
+  return new ObjectId(id);
+};
+
+const getCustomerDetails = async (customerId: string) => {
+  if (!ObjectId.isValid(customerId)) {
+    return null;
+  }
+
+  const customer = await getDB()
+    .collection("user")
+    .findOne(
+      {
+        _id: new ObjectId(customerId),
+        role: "customer",
+      },
+      {
+        projection: {
+          name: 1,
+          email: 1,
+          phone: 1,
+          image: 1,
+        },
+      }
+    );
+
+  if (!customer) {
+    return null;
+  }
+
+  return {
+    _id: customer._id,
+    name: customer.name,
+    email: customer.email,
+    phone: customer.phone,
+    image: customer.image,
+  };
+};
+
+// -----------------------------------------------------------------------------
+// CUSTOMER: Create a waste collection request.
+// -----------------------------------------------------------------------------
+
 export const createWasteRequest = async (
   req: Request,
   res: Response
@@ -75,8 +134,6 @@ export const createWasteRequest = async (
       imageUrl,
     } = req.body;
 
-    // Support both the new multi-category payload and the old
-    // single-category payload during the frontend transition.
     let requestItems: RequestItemInput[];
 
     if (Array.isArray(items)) {
@@ -114,7 +171,6 @@ export const createWasteRequest = async (
       return;
     }
 
-    // Validate each requested category and estimated weight.
     const categoryIds: ObjectId[] = [];
     const seenCategoryIds = new Set<string>();
 
@@ -181,7 +237,6 @@ export const createWasteRequest = async (
       categoryIds.push(new ObjectId(item.categoryId));
     }
 
-    // Validate pickup address.
     if (
       !address ||
       typeof address !== "object" ||
@@ -201,7 +256,6 @@ export const createWasteRequest = async (
 
     const pickupAddress = address as AddressInput;
 
-    // Validate preferred pickup date.
     if (typeof preferredDate !== "string") {
       res.status(400).json({
         success: false,
@@ -220,7 +274,6 @@ export const createWasteRequest = async (
       return;
     }
 
-    // Compare calendar dates using UTC.
     const selectedDay = Date.UTC(
       pickupDate.getUTCFullYear(),
       pickupDate.getUTCMonth(),
@@ -243,7 +296,6 @@ export const createWasteRequest = async (
       return;
     }
 
-    // Validate preferred time slot.
     if (
       typeof preferredTimeSlot !== "string" ||
       !preferredTimeSlot.trim()
@@ -255,7 +307,6 @@ export const createWasteRequest = async (
       return;
     }
 
-    // Validate optional request description.
     if (
       description !== undefined &&
       typeof description !== "string"
@@ -269,8 +320,7 @@ export const createWasteRequest = async (
 
     if (
       imageUrl !== undefined &&
-      (typeof imageUrl !== "string" ||
-        !imageUrl.trim())
+      (typeof imageUrl !== "string" || !imageUrl.trim())
     ) {
       res.status(400).json({
         success: false,
@@ -279,7 +329,6 @@ export const createWasteRequest = async (
       return;
     }
 
-    // Retrieve all selected active categories from MongoDB.
     const categories = await getCategoryCollection()
       .find({
         _id: { $in: categoryIds },
@@ -296,8 +345,6 @@ export const createWasteRequest = async (
       return;
     }
 
-    // Create category snapshots using database prices.
-    // Never trust prices or fees sent by the frontend.
     const categoryMap = new Map(
       categories.map((category) => [
         category._id!.toString(),
@@ -305,48 +352,43 @@ export const createWasteRequest = async (
       ])
     );
 
-    const savedItems: WasteRequestItem[] = requestItems.map(
-      (item) => {
-        const category = categoryMap.get(
-          item.categoryId.toLowerCase()
+    const savedItems: WasteRequestItem[] = requestItems.map((item) => {
+      const category = categoryMap.get(item.categoryId.toLowerCase());
+
+      if (
+        !category ||
+        typeof category.pricePerKg !== "number" ||
+        !Number.isFinite(category.pricePerKg) ||
+        category.pricePerKg < 0
+      ) {
+        throw new Error(
+          `Pricing is not configured for category ${item.categoryId}.`
         );
-
-        if (
-          !category ||
-          typeof category.pricePerKg !== "number" ||
-          !Number.isFinite(category.pricePerKg) ||
-          category.pricePerKg < 0
-        ) {
-          throw new Error(
-            `Pricing is not configured for category ${item.categoryId}.`
-          );
-        }
-
-        const unitPrice = category.pricePerKg;
-
-        const itemEstimatedFee = Number(
-          (item.estimatedWeightKg * unitPrice).toFixed(2)
-        );
-
-        return {
-          categoryId: category._id!,
-          categoryName: category.name,
-          estimatedWeightKg: item.estimatedWeightKg,
-          unitPrice,
-          estimatedFee: itemEstimatedFee,
-
-          ...(typeof item.description === "string" &&
-          item.description.trim()
-            ? { description: item.description.trim() }
-            : {}),
-
-          ...(typeof item.imageUrl === "string" &&
-          item.imageUrl.trim()
-            ? { imageUrl: item.imageUrl.trim() }
-            : {}),
-        };
       }
-    );
+
+      const unitPrice = category.pricePerKg;
+
+      const itemEstimatedFee = Number(
+        (item.estimatedWeightKg * unitPrice).toFixed(2)
+      );
+
+      return {
+        categoryId: category._id!,
+        categoryName: category.name,
+        estimatedWeightKg: item.estimatedWeightKg,
+        unitPrice,
+        estimatedFee: itemEstimatedFee,
+
+        ...(typeof item.description === "string" &&
+        item.description.trim()
+          ? { description: item.description.trim() }
+          : {}),
+
+        ...(typeof item.imageUrl === "string" && item.imageUrl.trim()
+          ? { imageUrl: item.imageUrl.trim() }
+          : {}),
+      };
+    });
 
     const estimatedFee = Number(
       savedItems
@@ -354,15 +396,12 @@ export const createWasteRequest = async (
         .toFixed(2)
     );
 
-    // Keep legacy fields for a single-category request.
-    // Multi-category requests use the items array.
     const legacyFields =
       savedItems.length === 1
         ? {
             categoryId: savedItems[0].categoryId,
             categoryName: savedItems[0].categoryName,
-            estimatedWeightKg:
-              savedItems[0].estimatedWeightKg,
+            estimatedWeightKg: savedItems[0].estimatedWeightKg,
             estimatedFee: savedItems[0].estimatedFee,
           }
         : {};
@@ -372,11 +411,8 @@ export const createWasteRequest = async (
 
     const wasteRequest: WasteRequest = {
       customerId: req.user.id,
-
       requestNumber,
-
       items: savedItems,
-
       ...legacyFields,
 
       address: {
@@ -386,9 +422,7 @@ export const createWasteRequest = async (
 
         ...(typeof pickupAddress.postalCode === "string" &&
         pickupAddress.postalCode.trim()
-          ? {
-              postalCode: pickupAddress.postalCode.trim(),
-            }
+          ? { postalCode: pickupAddress.postalCode.trim() }
           : {}),
 
         ...(typeof pickupAddress.additionalDetails === "string" &&
@@ -403,8 +437,7 @@ export const createWasteRequest = async (
       preferredDate: pickupDate,
       preferredTimeSlot: preferredTimeSlot.trim(),
 
-      ...(typeof description === "string" &&
-      description.trim()
+      ...(typeof description === "string" && description.trim()
         ? { description: description.trim() }
         : {}),
 
@@ -414,7 +447,6 @@ export const createWasteRequest = async (
 
       status: "REQUESTED",
       paymentStatus: "UNPAID",
-
       createdAt: now,
       updatedAt: now,
     };
@@ -445,7 +477,10 @@ export const createWasteRequest = async (
   }
 };
 
-// Get all requests belonging to the authenticated customer.
+// -----------------------------------------------------------------------------
+// CUSTOMER: Get all requests belonging to the authenticated customer.
+// -----------------------------------------------------------------------------
+
 export const getMyWasteRequests = async (
   req: Request,
   res: Response
@@ -460,9 +495,7 @@ export const getMyWasteRequests = async (
     }
 
     const requests = await getWasteRequestCollection()
-      .find({
-        customerId: req.user.id,
-      })
+      .find({ customerId: req.user.id })
       .sort({ createdAt: -1 })
       .toArray();
 
@@ -482,7 +515,10 @@ export const getMyWasteRequests = async (
   }
 };
 
-// Get one request belonging to the authenticated customer.
+// -----------------------------------------------------------------------------
+// CUSTOMER: Get one request belonging to the authenticated customer.
+// -----------------------------------------------------------------------------
+
 export const getMyWasteRequestById = async (
   req: Request,
   res: Response
@@ -496,18 +532,12 @@ export const getMyWasteRequestById = async (
       return;
     }
 
-    const id = req.params.id;
+    const id = getValidRequestId(req, res);
 
-    if (typeof id !== "string" || !ObjectId.isValid(id)) {
-      res.status(400).json({
-        success: false,
-        message: "Invalid waste request ID.",
-      });
-      return;
-    }
+    if (!id) return;
 
     const wasteRequest = await getWasteRequestCollection().findOne({
-      _id: new ObjectId(id),
+      _id: id,
       customerId: req.user.id,
     });
 
@@ -530,6 +560,537 @@ export const getMyWasteRequestById = async (
     res.status(500).json({
       success: false,
       message: "Failed to retrieve waste collection request.",
+    });
+  }
+};
+
+// -----------------------------------------------------------------------------
+// ADMIN: Get all requests with customer information and filters.
+// -----------------------------------------------------------------------------
+
+export const getAllWasteRequests = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    const status =
+      typeof req.query.status === "string"
+        ? req.query.status
+        : undefined;
+
+    const paymentStatus =
+      typeof req.query.paymentStatus === "string"
+        ? req.query.paymentStatus
+        : undefined;
+
+    const search =
+      typeof req.query.search === "string"
+        ? req.query.search.trim()
+        : "";
+
+    const filter: {
+      status?: WasteRequestStatus;
+      paymentStatus?: PaymentStatus;
+    } = {};
+
+    if (status && status !== "ALL") {
+      filter.status = status as WasteRequestStatus;
+    }
+
+    if (paymentStatus && paymentStatus !== "ALL") {
+      filter.paymentStatus = paymentStatus as PaymentStatus;
+    }
+
+    const requests = await getWasteRequestCollection()
+      .find(filter)
+      .sort({ createdAt: -1 })
+      .toArray();
+
+    const customerIds = [
+      ...new Set(
+        requests
+          .map((request) => request.customerId)
+          .filter((id) => ObjectId.isValid(id))
+      ),
+    ].map((id) => new ObjectId(id));
+
+    const customers =
+      customerIds.length > 0
+        ? await getDB()
+            .collection("user")
+            .find(
+              {
+                _id: { $in: customerIds },
+                role: "customer",
+              },
+              {
+                projection: {
+                  name: 1,
+                  email: 1,
+                  phone: 1,
+                  image: 1,
+                },
+              }
+            )
+            .toArray()
+        : [];
+
+    const customerMap = new Map(
+      customers.map((customer) => [
+        customer._id.toString(),
+        {
+          _id: customer._id,
+          name: customer.name,
+          email: customer.email,
+          phone: customer.phone,
+          image: customer.image,
+        },
+      ])
+    );
+
+    let results = requests.map((request) => ({
+      ...request,
+      customer: customerMap.get(request.customerId) ?? null,
+    }));
+
+    if (search) {
+      const searchRegex = new RegExp(escapeRegex(search), "i");
+
+      results = results.filter(
+        (request) =>
+          searchRegex.test(request.requestNumber ?? "") ||
+          searchRegex.test(request.customer?.name ?? "") ||
+          searchRegex.test(request.customer?.email ?? "")
+      );
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "Waste collection requests retrieved successfully.",
+      data: results,
+      total: results.length,
+    });
+  } catch (error) {
+    console.error("Admin get waste requests error:", error);
+
+    res.status(500).json({
+      success: false,
+      message: "Failed to retrieve waste collection requests.",
+    });
+  }
+};
+
+// -----------------------------------------------------------------------------
+// ADMIN: Get complete details of one request.
+// -----------------------------------------------------------------------------
+
+export const getWasteRequestByIdForAdmin = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    const id = getValidRequestId(req, res);
+
+    if (!id) return;
+
+    const wasteRequest = await getWasteRequestCollection().findOne({
+      _id: id,
+    });
+
+    if (!wasteRequest) {
+      res.status(404).json({
+        success: false,
+        message: "Waste collection request not found.",
+      });
+      return;
+    }
+
+    const customer = await getCustomerDetails(
+      wasteRequest.customerId
+    );
+
+    let operator = null;
+
+    if (wasteRequest.operatorId) {
+      const foundOperator = await getOperatorById(
+        wasteRequest.operatorId
+      );
+
+      if (foundOperator) {
+        operator = {
+          _id: foundOperator._id,
+          name: foundOperator.name,
+          email: foundOperator.email,
+          phone: foundOperator.phone,
+          isActive: foundOperator.isActive,
+        };
+      }
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "Waste collection request retrieved successfully.",
+      data: {
+        ...wasteRequest,
+        customer,
+        operator,
+      },
+    });
+  } catch (error) {
+    console.error("Admin get waste request details error:", error);
+
+    res.status(500).json({
+      success: false,
+      message: "Failed to retrieve waste request details.",
+    });
+  }
+};
+
+// -----------------------------------------------------------------------------
+// ADMIN: Approve a request and assign an active operator.
+// -----------------------------------------------------------------------------
+
+export const approveWasteRequest = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    const id = getValidRequestId(req, res);
+
+    if (!id) return;
+
+    const { operatorId, scheduledDate } = req.body;
+
+    if (
+      typeof operatorId !== "string" ||
+      !ObjectId.isValid(operatorId)
+    ) {
+      res.status(400).json({
+        success: false,
+        message: "Please select a valid operator.",
+      });
+      return;
+    }
+
+    const wasteRequest = await getWasteRequestCollection().findOne({
+      _id: id,
+    });
+
+    if (!wasteRequest) {
+      res.status(404).json({
+        success: false,
+        message: "Waste collection request not found.",
+      });
+      return;
+    }
+
+    if (wasteRequest.status !== "REQUESTED") {
+      res.status(409).json({
+        success: false,
+        message: "Only newly requested collections can be approved.",
+      });
+      return;
+    }
+
+    const operator = await getOperatorById(operatorId);
+
+    if (!operator || operator.isActive !== true) {
+      res.status(400).json({
+        success: false,
+        message: "The selected operator is inactive or unavailable.",
+      });
+      return;
+    }
+
+    let parsedScheduledDate: Date | undefined;
+
+    if (scheduledDate !== undefined) {
+      if (typeof scheduledDate !== "string") {
+        res.status(400).json({
+          success: false,
+          message: "Invalid scheduled pickup date.",
+        });
+        return;
+      }
+
+      parsedScheduledDate = new Date(scheduledDate);
+
+      if (Number.isNaN(parsedScheduledDate.getTime())) {
+        res.status(400).json({
+          success: false,
+          message: "Invalid scheduled pickup date.",
+        });
+        return;
+      }
+
+      const scheduledDay = Date.UTC(
+        parsedScheduledDate.getUTCFullYear(),
+        parsedScheduledDate.getUTCMonth(),
+        parsedScheduledDate.getUTCDate()
+      );
+
+      const today = new Date();
+
+      const todayDay = Date.UTC(
+        today.getUTCFullYear(),
+        today.getUTCMonth(),
+        today.getUTCDate()
+      );
+
+      if (scheduledDay < todayDay) {
+        res.status(400).json({
+          success: false,
+          message: "Scheduled pickup date cannot be in the past.",
+        });
+        return;
+      }
+    }
+
+    const now = new Date();
+
+    const updateFields = {
+      operatorId,
+      status: parsedScheduledDate
+        ? ("SCHEDULED" as const)
+        : ("APPROVED" as const),
+      updatedAt: now,
+      ...(parsedScheduledDate
+        ? { scheduledDate: parsedScheduledDate }
+        : {}),
+    };
+
+    const result = await getWasteRequestCollection().updateOne(
+      {
+        _id: id,
+        status: "REQUESTED",
+      },
+      {
+        $set: updateFields,
+      }
+    );
+
+    if (result.matchedCount === 0) {
+      res.status(409).json({
+        success: false,
+        message:
+          "This request has already been updated. Please refresh and try again.",
+      });
+      return;
+    }
+
+    const updatedRequest = await getWasteRequestCollection().findOne({
+      _id: id,
+    });
+
+    res.status(200).json({
+      success: true,
+      message: "Request approved and operator assigned successfully.",
+      data: updatedRequest,
+    });
+  } catch (error) {
+    console.error("Approve waste request error:", error);
+
+    res.status(500).json({
+      success: false,
+      message: "Failed to approve waste collection request.",
+    });
+  }
+};
+
+// -----------------------------------------------------------------------------
+// ADMIN: Reassign an operator before collection begins.
+// -----------------------------------------------------------------------------
+
+export const reassignWasteRequestOperator = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    const id = getValidRequestId(req, res);
+
+    if (!id) return;
+
+    const { operatorId } = req.body;
+
+    if (
+      typeof operatorId !== "string" ||
+      !ObjectId.isValid(operatorId)
+    ) {
+      res.status(400).json({
+        success: false,
+        message: "Please select a valid operator.",
+      });
+      return;
+    }
+
+    const wasteRequest = await getWasteRequestCollection().findOne({
+      _id: id,
+    });
+
+    if (!wasteRequest) {
+      res.status(404).json({
+        success: false,
+        message: "Waste collection request not found.",
+      });
+      return;
+    }
+
+    if (
+      !["APPROVED", "SCHEDULED"].includes(wasteRequest.status) ||
+      wasteRequest.collectionDate ||
+      wasteRequest.paymentStatus === "PAID"
+    ) {
+      res.status(409).json({
+        success: false,
+        message:
+          "The operator cannot be changed after collection has started or payment has been completed.",
+      });
+      return;
+    }
+
+    const operator = await getOperatorById(operatorId);
+
+    if (!operator || operator.isActive !== true) {
+      res.status(400).json({
+        success: false,
+        message: "The selected operator is inactive or unavailable.",
+      });
+      return;
+    }
+
+    const result = await getWasteRequestCollection().updateOne(
+      {
+        _id: id,
+        status: { $in: ["APPROVED", "SCHEDULED"] },
+        collectionDate: { $exists: false },
+        paymentStatus: { $ne: "PAID" },
+      },
+      {
+        $set: {
+          operatorId,
+          updatedAt: new Date(),
+        },
+      }
+    );
+
+    if (result.matchedCount === 0) {
+      res.status(409).json({
+        success: false,
+        message:
+          "This request can no longer be reassigned. Please refresh and try again.",
+      });
+      return;
+    }
+
+    const updatedRequest = await getWasteRequestCollection().findOne({
+      _id: id,
+    });
+
+    res.status(200).json({
+      success: true,
+      message: "Operator reassigned successfully.",
+      data: updatedRequest,
+    });
+  } catch (error) {
+    console.error("Reassign waste request operator error:", error);
+
+    res.status(500).json({
+      success: false,
+      message: "Failed to reassign operator.",
+    });
+  }
+};
+
+// -----------------------------------------------------------------------------
+// ADMIN: Reject a newly requested collection with a reason.
+// -----------------------------------------------------------------------------
+
+export const rejectWasteRequest = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    const id = getValidRequestId(req, res);
+
+    if (!id) return;
+
+    const { rejectionReason } = req.body;
+
+    if (
+      typeof rejectionReason !== "string" ||
+      !rejectionReason.trim()
+    ) {
+      res.status(400).json({
+        success: false,
+        message: "A rejection reason is required.",
+      });
+      return;
+    }
+
+    if (rejectionReason.trim().length < 5) {
+      res.status(400).json({
+        success: false,
+        message: "The rejection reason must be at least 5 characters.",
+      });
+      return;
+    }
+
+    if (rejectionReason.trim().length > 500) {
+      res.status(400).json({
+        success: false,
+        message: "The rejection reason cannot exceed 500 characters.",
+      });
+      return;
+    }
+
+    const result = await getWasteRequestCollection().updateOne(
+      {
+        _id: id,
+        status: "REQUESTED",
+      },
+      {
+        $set: {
+          status: "REJECTED",
+          rejectionReason: rejectionReason.trim(),
+          updatedAt: new Date(),
+        },
+      }
+    );
+
+    if (result.matchedCount === 0) {
+      const existingRequest =
+        await getWasteRequestCollection().findOne({ _id: id });
+
+      if (!existingRequest) {
+        res.status(404).json({
+          success: false,
+          message: "Waste collection request not found.",
+        });
+        return;
+      }
+
+      res.status(409).json({
+        success: false,
+        message: "Only newly requested collections can be rejected.",
+      });
+      return;
+    }
+
+    const updatedRequest = await getWasteRequestCollection().findOne({
+      _id: id,
+    });
+
+    res.status(200).json({
+      success: true,
+      message: "Waste collection request rejected successfully.",
+      data: updatedRequest,
+    });
+  } catch (error) {
+    console.error("Reject waste request error:", error);
+
+    res.status(500).json({
+      success: false,
+      message: "Failed to reject waste collection request.",
     });
   }
 };
