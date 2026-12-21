@@ -15,6 +15,7 @@ import userRoutes from "./routes/user.routes.js";
 import wasteRequestRoutes from "./routes/waste-request.routes.js";
 import adminDashboardRoutes from "./routes/admin-dashboard.routes.js";
 import serviceAreaRoutes from "./routes/service-area.routes.js";
+import operatorRoutes from "./routes/operator.routes.js";
 
 const app = express();
 
@@ -125,6 +126,7 @@ const startServer = async () => {
     app.use("/api/waste-requests", wasteRequestRoutes);
     app.use("/api/admin/dashboard", adminDashboardRoutes);
     app.use("/api/service-areas", serviceAreaRoutes);
+    app.use("/api/operators", operatorRoutes);
 
     app.listen(PORT, () => {
       console.log(`EcoCycle server running on port ${PORT}`);
@@ -136,6 +138,7 @@ const startServer = async () => {
       console.log("Waste request routes are configured.");
       console.log("Admin dashboard statistics routes are configured.");
       console.log("Service area routes are configured.");
+      console.log("Operator management routes are configured.");
     });
   } catch (error) {
     console.error("Failed to start EcoCycle server:", error);

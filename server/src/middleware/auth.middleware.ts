@@ -1,9 +1,11 @@
-
 import type { Request, Response, NextFunction } from "express";
 import {
   createRemoteJWKSet,
   jwtVerify,
 } from "jose";
+import { ObjectId } from "mongodb";
+
+import { getDB } from "../config/db.js";
 
 interface AuthenticatedUser {
   id: string;
@@ -82,6 +84,39 @@ export const createAuthMiddleware = () => {
         return;
       }
 
+      const role =
+        typeof payload.role === "string"
+          ? payload.role
+          : undefined;
+
+      // Check the current database status of Operators.
+      // This prevents deactivated Operators from using old JWTs.
+      if (role === "operator") {
+        if (!ObjectId.isValid(payload.id)) {
+          res.status(401).json({
+            success: false,
+            message: "Invalid authentication token.",
+          });
+          return;
+        }
+
+        const operator = await getDB()
+          .collection("user")
+          .findOne({
+            _id: new ObjectId(payload.id),
+            role: "operator",
+          });
+
+        if (!operator || operator.isActive === false) {
+          res.status(403).json({
+            success: false,
+            message:
+              "Your Operator account is inactive or unavailable. Please contact the Admin.",
+          });
+          return;
+        }
+      }
+
       req.user = {
         id: payload.id,
         sub: payload.sub,
@@ -93,10 +128,7 @@ export const createAuthMiddleware = () => {
           typeof payload.email === "string"
             ? payload.email
             : undefined,
-        role:
-          typeof payload.role === "string"
-            ? payload.role
-            : undefined,
+        role,
         phone:
           typeof payload.phone === "string"
             ? payload.phone
@@ -136,7 +168,8 @@ export const createAuthMiddleware = () => {
       ) {
         res.status(403).json({
           success: false,
-          message: "You do not have permission to access this resource.",
+          message:
+            "You do not have permission to access this resource.",
         });
         return;
       }
