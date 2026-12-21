@@ -168,7 +168,7 @@ function getInitials(name: string) {
 }
 
 function formatMoney(amount: number) {
-  return `৳${amount.toLocaleString("en-BD", {
+  return `$${amount.toLocaleString("en-BD", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
