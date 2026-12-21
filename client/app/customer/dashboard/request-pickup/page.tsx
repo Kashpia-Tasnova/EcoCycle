@@ -11,6 +11,7 @@ import {
   CalendarDays,
   Check,
   CheckCircle2,
+  ChevronDown,
   Clock3,
   ImagePlus,
   Leaf,
@@ -127,6 +128,8 @@ export default function RequestPickupPage() {
   const [pickupData, setPickupData] =
     useState<PickupFormData>(initialPickupData);
 
+  const [categoryDropdownOpen, setCategoryDropdownOpen] = useState(false);
+
   const [submitting, setSubmitting] = useState(false);
   const [submittedRequest, setSubmittedRequest] =
     useState<SubmittedRequest | null>(null);
@@ -194,8 +197,7 @@ export default function RequestPickupPage() {
         cache: "no-store",
       });
 
-      const result: ApiResponse<WasteCategory[]> =
-        await response.json();
+      const result: ApiResponse<WasteCategory[]> = await response.json();
 
       if (!response.ok || !result.success || !Array.isArray(result.data)) {
         throw new Error(
@@ -203,9 +205,7 @@ export default function RequestPickupPage() {
         );
       }
 
-      setCategories(
-        result.data.filter((category) => category.isActive)
-      );
+      setCategories(result.data.filter((category) => category.isActive));
     } catch (error) {
       console.error("Category loading error:", error);
 
@@ -226,8 +226,7 @@ export default function RequestPickupPage() {
         { cache: "no-store" }
       );
 
-      const result: ApiResponse<ServiceArea[]> =
-        await response.json();
+      const result: ApiResponse<ServiceArea[]> = await response.json();
 
       if (!response.ok || !result.success || !Array.isArray(result.data)) {
         throw new Error(
@@ -235,9 +234,7 @@ export default function RequestPickupPage() {
         );
       }
 
-      setServiceAreas(
-        result.data.filter((area) => area.isActive)
-      );
+      setServiceAreas(result.data.filter((area) => area.isActive));
     } catch (error) {
       console.error("Service area loading error:", error);
 
@@ -481,11 +478,13 @@ export default function RequestPickupPage() {
   const goNext = () => {
     if (!validateStep(step)) return;
 
+    setCategoryDropdownOpen(false);
     setStep((previous) => Math.min(previous + 1, 5));
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const goBack = () => {
+    setCategoryDropdownOpen(false);
     setStep((previous) => Math.max(previous - 1, 1));
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -722,7 +721,7 @@ export default function RequestPickupPage() {
         </div>
 
         <form onSubmit={handleSubmit} className="mt-7">
-          {/* STEP 1: Categories */}
+          {/* STEP 1: Multi-select category dropdown */}
           {step === 1 && (
             <section className="rounded-2xl border border-[#E4E3DA] bg-white p-5 shadow-[0_4px_20px_rgba(40,70,21,0.035)] sm:p-7">
               <div className="flex items-center gap-3">
@@ -736,7 +735,7 @@ export default function RequestPickupPage() {
                   </h2>
 
                   <p className="mt-1 text-xs text-[#85897D]">
-                    Select one or more categories you want to recycle.
+                    Choose one or more categories from the dropdown.
                   </p>
                 </div>
               </div>
@@ -772,76 +771,124 @@ export default function RequestPickupPage() {
                   </p>
                 </div>
               ) : (
-                <div className="mt-6 grid gap-4 sm:grid-cols-2">
-                  {categories.map((category) => {
-                    const selected = items.some(
-                      (item) => item.categoryId === category._id
-                    );
+                <div className="relative mt-6">
+                  <label className={labelClass}>
+                    Waste Categories *
+                  </label>
 
-                    return (
-                      <button
-                        key={category._id}
-                        type="button"
-                        onClick={() => toggleCategory(category)}
-                        className={`relative rounded-2xl border p-5 text-left transition ${
-                          selected
-                            ? "border-[#556D3B] bg-[#F3F5EF] ring-2 ring-[#556D3B]/10"
-                            : "border-[#E4E3DA] bg-white hover:border-[#9AA58D] hover:bg-[#FAFAF7]"
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#E9EDE2] text-[#284615]">
-                            <Package size={20} />
-                          </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCategoryDropdownOpen((previous) => !previous)
+                    }
+                    aria-expanded={categoryDropdownOpen}
+                    aria-haspopup="listbox"
+                    className="mt-2 flex w-full items-center justify-between gap-3 rounded-xl border border-[#D8DACE] bg-white px-4 py-3.5 text-left text-sm transition hover:border-[#9AA58D] focus:border-[#556349] focus:outline-none focus:ring-2 focus:ring-[#556349]/10"
+                  >
+                    <span
+                      className={
+                        items.length > 0
+                          ? "font-medium text-[#283323]"
+                          : "text-[#A0A397]"
+                      }
+                    >
+                      {items.length > 0
+                        ? `${items.length} categor${items.length === 1 ? "y" : "ies"} selected`
+                        : "Select waste categories"}
+                    </span>
 
-                          <span
-                            className={`flex h-6 w-6 items-center justify-center rounded-full border ${
+                    <ChevronDown
+                      size={18}
+                      className={`shrink-0 text-[#68745D] transition-transform ${
+                        categoryDropdownOpen ? "rotate-180" : ""
+                      }`}
+                    />
+                  </button>
+
+                  {categoryDropdownOpen && (
+                    <div
+                      role="listbox"
+                      aria-multiselectable="true"
+                      className="absolute left-0 right-0 top-full z-30 mt-2 max-h-72 overflow-y-auto rounded-xl border border-[#D8DACE] bg-white p-2 shadow-[0_12px_35px_rgba(40,70,21,0.12)]"
+                    >
+                      {categories.map((category) => {
+                        const selected = items.some(
+                          (item) => item.categoryId === category._id
+                        );
+
+                        return (
+                          <button
+                            key={category._id}
+                            type="button"
+                            role="option"
+                            aria-selected={selected}
+                            onClick={() => toggleCategory(category)}
+                            className={`flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left transition ${
                               selected
-                                ? "border-[#556D3B] bg-[#556D3B] text-white"
-                                : "border-[#D8DACE] text-transparent"
+                                ? "bg-[#EFF2E9]"
+                                : "hover:bg-[#F8F9F5]"
                             }`}
                           >
-                            <Check size={15} />
-                          </span>
-                        </div>
+                            <span
+                              className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border transition ${
+                                selected
+                                  ? "border-[#556D3B] bg-[#556D3B] text-white"
+                                  : "border-[#C8D0BE] bg-white text-transparent"
+                              }`}
+                            >
+                              <Check size={13} />
+                            </span>
 
-                        <h3 className="mt-4 text-sm font-bold text-[#283323]">
-                          {category.name}
-                        </h3>
-
-                        {category.description && (
-                          <p className="mt-2 line-clamp-3 text-xs leading-6 text-[#74796D]">
-                            {category.description}
-                          </p>
-                        )}
-
-                        <div className="mt-4 flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-[#68745D]">
-                            Collection rate
-                          </span>
-
-                          <span className="text-sm font-bold text-[#284615]">
-                            {typeof category.pricePerKg === "number"
-                              ? `${formatMoney(category.pricePerKg)}/kg`
-                              : "Rate unavailable"}
-                          </span>
-                        </div>
-
-                        {category.acceptedWaste?.length > 0 && (
-                          <div className="mt-3 flex flex-wrap gap-1.5">
-                            {category.acceptedWaste.slice(0, 4).map((waste) => (
-                              <span
-                                key={waste}
-                                className="rounded-md bg-white px-2 py-1 text-[10px] text-[#68745D]"
-                              >
-                                {waste}
+                            <span className="min-w-0 flex-1">
+                              <span className="block text-sm font-semibold text-[#283323]">
+                                {category.name}
                               </span>
-                            ))}
-                          </div>
-                        )}
-                      </button>
-                    );
-                  })}
+
+                              {category.description && (
+                                <span className="mt-1 block line-clamp-1 text-xs text-[#85897D]">
+                                  {category.description}
+                                </span>
+                              )}
+                            </span>
+
+                            <span className="shrink-0 text-xs font-semibold text-[#556D3B]">
+                              {typeof category.pricePerKg === "number"
+                                ? `${formatMoney(category.pricePerKg)}/kg`
+                                : "Rate unavailable"}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {items.length > 0 && (
+                    <div className="mt-4">
+                      <p className="mb-2 text-xs font-semibold text-[#68745D]">
+                        Your selected categories
+                      </p>
+
+                      <div className="flex flex-wrap gap-2">
+                        {selectedCategories.map(({ category }) => (
+                          <span
+                            key={category._id}
+                            className="inline-flex items-center gap-2 rounded-lg border border-[#DCE2D5] bg-[#EFF2E9] px-3 py-2 text-xs font-semibold text-[#284615]"
+                          >
+                            {category.name}
+
+                            <button
+                              type="button"
+                              aria-label={`Remove ${category.name}`}
+                              onClick={() => toggleCategory(category)}
+                              className="rounded-full p-0.5 transition hover:bg-[#DCE2D5]"
+                            >
+                              <X size={13} />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -950,9 +997,7 @@ export default function RequestPickupPage() {
                             </span>
 
                             <span className="font-mono text-base font-bold text-[#284615]">
-                              {fee !== null
-                                ? formatMoney(fee)
-                                : "—"}
+                              {fee !== null ? formatMoney(fee) : "—"}
                             </span>
                           </div>
                         </div>
@@ -1049,10 +1094,7 @@ export default function RequestPickupPage() {
                                 accept="image/jpeg,image/png,image/webp,image/avif"
                                 disabled={item.uploading}
                                 onChange={(event) =>
-                                  void handleImageUpload(
-                                    category._id,
-                                    event
-                                  )
+                                  void handleImageUpload(category._id, event)
                                 }
                                 className="hidden"
                               />
@@ -1263,10 +1305,7 @@ export default function RequestPickupPage() {
                     min={minimumDate}
                     value={pickupData.preferredDate}
                     onChange={(event) =>
-                      updatePickupField(
-                        "preferredDate",
-                        event.target.value
-                      )
+                      updatePickupField("preferredDate", event.target.value)
                     }
                     className={inputClass}
                   />
@@ -1313,10 +1352,7 @@ export default function RequestPickupPage() {
                     placeholder="Any additional instructions for the collection team..."
                     value={pickupData.instructions}
                     onChange={(event) =>
-                      updatePickupField(
-                        "instructions",
-                        event.target.value
-                      )
+                      updatePickupField("instructions", event.target.value)
                     }
                     className={inputClass}
                   />
