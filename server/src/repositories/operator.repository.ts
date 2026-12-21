@@ -34,7 +34,10 @@ export const getOperatorByEmail = async (email: string) => {
 export const updateOperatorById = async (
   id: string,
   updates: Partial<
-    Pick<Operator, "name" | "phone" | "isActive">
+    Pick<
+      Operator,
+      "name" | "phone" | "isActive" | "serviceAreaIds"
+    >
   >
 ) => {
   if (!ObjectId.isValid(id)) {

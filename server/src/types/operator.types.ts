@@ -10,6 +10,7 @@ export interface Operator {
   imagePublicId?: string;
   role: "operator";
   isActive: boolean;
+  serviceAreaIds?: ObjectId[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -19,10 +20,12 @@ export interface CreateOperatorInput {
   email: string;
   password: string;
   phone?: string;
+  serviceAreaIds?: string[];
 }
 
 export interface UpdateOperatorInput {
   name?: string;
   phone?: string;
   isActive?: boolean;
+  serviceAreaIds?: string[];
 }

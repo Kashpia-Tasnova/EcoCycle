@@ -50,6 +50,13 @@ interface ProfileResponse {
   data: AdminProfile;
 }
 
+interface ServiceArea {
+  id: string;
+  name: string;
+  city: string;
+  district: string;
+}
+
 interface Operator {
   id: string;
   name: string;
@@ -57,8 +64,22 @@ interface Operator {
   phone?: string;
   image?: string | null;
   isActive: boolean;
+  serviceAreaIds?: string[];
+  serviceAreas?: ServiceArea[];
   createdAt?: string;
   updatedAt?: string;
+}
+
+interface ServiceAreasResponse {
+  success: boolean;
+  message?: string;
+  data: Array<{
+    id?: string;
+    _id?: string;
+    name: string;
+    city: string;
+    district: string;
+  }>;
 }
 
 interface OperatorsResponse {
@@ -264,39 +285,65 @@ function StatusBadge({ active }: { active: boolean }) {
           : "bg-[#F1F0EA] text-[#85877B]"
       }`}
     >
-      {active ? (
-        <ShieldCheck size={12} />
-      ) : (
-        <Ban size={12} />
-      )}
+      {active ? <ShieldCheck size={12} /> : <Ban size={12} />}
       {active ? "Active" : "Inactive"}
     </span>
   );
 }
 
+/* -------------------------------------------------------------------------- */
+/*                         CREATE / EDIT OPERATOR MODAL                       */
+/* -------------------------------------------------------------------------- */
+
 function OperatorModal({
   mode,
   operator,
   saving,
+  serviceAreas,
   onClose,
   onSubmit,
 }: {
   mode: "create" | "edit";
   operator: Operator | null;
   saving: boolean;
+  serviceAreas: ServiceArea[];
   onClose: () => void;
   onSubmit: (values: {
     name: string;
     email: string;
     password: string;
     phone: string;
+    serviceAreaIds: string[];
   }) => void;
 }) {
   const [name, setName] = useState(operator?.name ?? "");
   const [email, setEmail] = useState(operator?.email ?? "");
   const [password, setPassword] = useState("");
   const [phone, setPhone] = useState(operator?.phone ?? "");
+
+  const [selectedServiceAreaIds, setSelectedServiceAreaIds] = useState<
+    string[]
+  >(
+    operator?.serviceAreaIds ??
+      operator?.serviceAreas?.map((area) => area.id) ??
+      []
+  );
+
   const [showPassword, setShowPassword] = useState(false);
+  const [serviceAreaDropdownOpen, setServiceAreaDropdownOpen] =
+    useState(false);
+
+  const selectedServiceAreas = serviceAreas.filter((area) =>
+    selectedServiceAreaIds.includes(area.id)
+  );
+
+  const toggleServiceArea = (areaId: string) => {
+    setSelectedServiceAreaIds((current) =>
+      current.includes(areaId)
+        ? current.filter((id) => id !== areaId)
+        : [...current, areaId]
+    );
+  };
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -326,6 +373,7 @@ function OperatorModal({
       email: email.trim().toLowerCase(),
       password,
       phone: phone.trim(),
+      serviceAreaIds: selectedServiceAreaIds,
     });
   };
 
@@ -345,7 +393,7 @@ function OperatorModal({
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 15, scale: 0.97 }}
           transition={{ duration: 0.2 }}
-          className="my-auto w-full max-w-lg overflow-hidden rounded-2xl border border-[#E8E6DC] bg-white shadow-2xl"
+          className="my-auto max-h-[calc(100dvh-4rem)] w-full max-w-lg overflow-y-auto rounded-2xl border border-[#E8E6DC] bg-white shadow-2xl"
         >
           <div className="flex items-start justify-between border-b border-[#E8E6DC] px-6 py-5">
             <div>
@@ -423,7 +471,6 @@ function OperatorModal({
               )}
             </div>
 
-            {/* Password is now visible in both Create and Edit modes. */}
             <div>
               <label
                 htmlFor="operator-password"
@@ -495,6 +542,192 @@ function OperatorModal({
               />
             </div>
 
+            {/* Assigned service areas multi-select dropdown */}
+            <div>
+              <div className="mb-2 flex items-center justify-between gap-3">
+                <label className="block text-xs font-bold text-[#556349]">
+                  Assigned service areas
+                </label>
+
+                <span className="text-[10px] font-semibold text-[#929589]">
+                  {selectedServiceAreaIds.length} selected
+                </span>
+              </div>
+
+              <p className="mb-3 text-[10px] leading-5 text-[#929589]">
+                Select the areas this operator is responsible for. Only active
+                service areas are listed.
+              </p>
+
+              {serviceAreas.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-[#D9DECF] bg-[#FAF9F4] px-4 py-4 text-xs leading-5 text-[#929589]">
+                  No active service areas are available. Create or activate a
+                  service area first.
+                </div>
+              ) : (
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setServiceAreaDropdownOpen((current) => !current)
+                    }
+                    aria-expanded={serviceAreaDropdownOpen}
+                    aria-haspopup="listbox"
+                    className={`flex w-full items-center justify-between gap-3 rounded-xl border bg-[#FAF9F4] px-4 py-3 text-left text-xs transition ${
+                      serviceAreaDropdownOpen
+                        ? "border-[#789064] bg-white ring-2 ring-[#789064]/10"
+                        : "border-[#E3E5DA] hover:border-[#C8D0BE]"
+                    }`}
+                  >
+                    <span className="min-w-0">
+                      <span className="block font-semibold text-[#556349]">
+                        {selectedServiceAreaIds.length > 0
+                          ? `${selectedServiceAreaIds.length} service area(s) selected`
+                          : "Select service areas"}
+                      </span>
+
+                      <span className="mt-1 block text-[10px] text-[#929589]">
+                        {selectedServiceAreaIds.length > 0
+                          ? "Click to change your selection"
+                          : "Choose one or more areas"}
+                      </span>
+                    </span>
+
+                    <ChevronDown
+                      size={17}
+                      className={`shrink-0 text-[#74796D] transition-transform ${
+                        serviceAreaDropdownOpen ? "rotate-180" : ""
+                      }`}
+                    />
+                  </button>
+
+                  <AnimatePresence>
+                    {serviceAreaDropdownOpen && (
+                      <motion.div
+                        initial={{ opacity: 0, y: -5 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -5 }}
+                        transition={{ duration: 0.15 }}
+                        className="absolute left-0 right-0 top-full z-[100] mt-2 overflow-hidden rounded-xl border border-[#E3E5DA] bg-white shadow-xl"
+                      >
+                        <div className="flex items-center justify-between border-b border-[#F0EFE8] px-4 py-3">
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-[#89917C]">
+                            Available service areas
+                          </p>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSelectedServiceAreaIds(
+                                selectedServiceAreaIds.length ===
+                                  serviceAreas.length
+                                  ? []
+                                  : serviceAreas.map((area) => area.id)
+                              )
+                            }
+                            className="text-[10px] font-bold text-[#45652E] transition hover:text-[#284615]"
+                          >
+                            {selectedServiceAreaIds.length ===
+                            serviceAreas.length
+                              ? "Clear all"
+                              : "Select all"}
+                          </button>
+                        </div>
+
+                        <div
+                          role="listbox"
+                          aria-multiselectable="true"
+                          className="max-h-52 overflow-y-auto p-2"
+                        >
+                          {serviceAreas.map((area) => {
+                            const checked = selectedServiceAreaIds.includes(
+                              area.id
+                            );
+
+                            return (
+                              <button
+                                key={area.id}
+                                type="button"
+                                role="option"
+                                aria-selected={checked}
+                                onClick={() => toggleServiceArea(area.id)}
+                                className={`flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left transition ${
+                                  checked
+                                    ? "bg-[#EDF2E8]"
+                                    : "hover:bg-[#FAF9F4]"
+                                }`}
+                              >
+                                <span
+                                  className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition ${
+                                    checked
+                                      ? "border-[#45652E] bg-[#45652E] text-white"
+                                      : "border-[#C9CEBF] bg-white"
+                                  }`}
+                                >
+                                  {checked && <Check size={11} />}
+                                </span>
+
+                                <span className="min-w-0 flex-1">
+                                  <span className="block text-xs font-bold text-[#284615]">
+                                    {area.name}
+                                  </span>
+
+                                  <span className="mt-0.5 block text-[10px] text-[#929589]">
+                                    {area.city}, {area.district}
+                                  </span>
+                                </span>
+
+                                {checked && (
+                                  <Check
+                                    size={15}
+                                    className="shrink-0 text-[#45652E]"
+                                  />
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <div className="border-t border-[#F0EFE8] px-3 py-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setServiceAreaDropdownOpen(false)
+                            }
+                            className="w-full rounded-lg bg-[#284615] px-3 py-2.5 text-[10px] font-bold text-white transition hover:bg-[#3F5E2A]"
+                          >
+                            Done
+                          </button>
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+
+                  {selectedServiceAreas.length > 0 && (
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {selectedServiceAreas.map((area) => (
+                        <span
+                          key={area.id}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#D9E2D0] bg-[#EDF2E8] py-1.5 pl-2.5 pr-1.5 text-[10px] font-semibold text-[#45652E]"
+                        >
+                          {area.name}
+
+                          <button
+                            type="button"
+                            onClick={() => toggleServiceArea(area.id)}
+                            aria-label={`Remove ${area.name}`}
+                            className="rounded-md p-0.5 transition hover:bg-[#D9E2D0]"
+                          >
+                            <X size={12} />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
             <div className="flex flex-col-reverse gap-3 border-t border-[#E8E6DC] pt-5 sm:flex-row sm:justify-end">
               <button
                 type="button"
@@ -533,6 +766,10 @@ function OperatorModal({
     </AnimatePresence>
   );
 }
+
+/* -------------------------------------------------------------------------- */
+/*                           DELETE CONFIRMATION                              */
+/* -------------------------------------------------------------------------- */
 
 function DeleteConfirmation({
   operator,
@@ -617,12 +854,17 @@ function DeleteConfirmation({
   );
 }
 
+/* -------------------------------------------------------------------------- */
+/*                           ADMIN OPERATORS PAGE                              */
+/* -------------------------------------------------------------------------- */
+
 export default function AdminOperatorsPage() {
   const router = useRouter();
   const pathname = usePathname();
 
   const [profile, setProfile] = useState<AdminProfile | null>(null);
   const [operators, setOperators] = useState<Operator[]>([]);
+  const [serviceAreas, setServiceAreas] = useState<ServiceArea[]>([]);
 
   const [loading, setLoading] = useState(true);
   const [operatorsLoading, setOperatorsLoading] = useState(false);
@@ -644,6 +886,8 @@ export default function AdminOperatorsPage() {
     useState<Operator | null>(null);
   const [operatorToDelete, setOperatorToDelete] =
     useState<Operator | null>(null);
+
+  /* ------------------------------ Load profile ----------------------------- */
 
   const loadProfile = useCallback(async () => {
     try {
@@ -694,6 +938,69 @@ export default function AdminOperatorsPage() {
     }
   }, [router]);
 
+  /* ---------------------------- Load service areas ------------------------- */
+
+  const loadServiceAreas = useCallback(async () => {
+    try {
+      const API_URL =
+        process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+
+      // This endpoint is public, so it does not need a Better Auth token.
+      const response = await fetch(`${API_URL}/api/service-areas/active`, {
+        method: "GET",
+        credentials: "include",
+        cache: "no-store",
+      });
+
+      const responseText = await response.text();
+      let result: ServiceAreasResponse;
+
+      try {
+        result = JSON.parse(responseText) as ServiceAreasResponse;
+      } catch {
+        console.error("Invalid service areas API response:", responseText);
+        throw new Error(
+          `Service areas API returned an invalid response (HTTP ${response.status}).`
+        );
+      }
+
+      if (!response.ok) {
+        console.error("Service areas API error:", {
+          status: response.status,
+          response: result,
+        });
+
+        throw new Error(
+          result.message ||
+            `Unable to load service areas (HTTP ${response.status}).`
+        );
+      }
+
+      if (!result.success || !Array.isArray(result.data)) {
+        throw new Error(result.message || "Invalid service areas response.");
+      }
+
+      setServiceAreas(
+        result.data
+          .map((area) => ({
+            id: area.id ?? area._id ?? "",
+            name: area.name,
+            city: area.city,
+            district: area.district,
+          }))
+          .filter((area) => area.id)
+      );
+    } catch (err) {
+      console.error("Service area loading error:", err);
+
+      toast.error(
+        err instanceof Error ? err.message : "Unable to load service areas."
+      );
+    }
+  }, []);
+
+  /* ----------------------------- Load operators --------------------------- */
+
   const loadOperators = useCallback(async () => {
     try {
       setOperatorsLoading(true);
@@ -723,9 +1030,24 @@ export default function AdminOperatorsPage() {
         );
       }
 
-      setOperators(result.data);
+      setOperators(
+        result.data.map((operator) => ({
+          ...operator,
+          serviceAreaIds: (operator.serviceAreaIds ?? []).map(String),
+          serviceAreas: (operator.serviceAreas ?? [])
+            .map((area) => ({
+              ...area,
+              id:
+                area.id ||
+                (area as ServiceArea & { _id?: string })._id ||
+                "",
+            }))
+            .filter((area) => area.id),
+        }))
+      );
     } catch (err) {
       console.error("Operator loading error:", err);
+
       setError(
         err instanceof Error
           ? err.message
@@ -741,8 +1063,13 @@ export default function AdminOperatorsPage() {
   }, [loadProfile]);
 
   useEffect(() => {
-    if (profile?.role === "admin") void loadOperators();
-  }, [profile, loadOperators]);
+    if (profile?.role === "admin") {
+      void loadOperators();
+      void loadServiceAreas();
+    }
+  }, [profile, loadOperators, loadServiceAreas]);
+
+  /* ------------------------------ Filter data ------------------------------ */
 
   const filteredOperators = useMemo(() => {
     const normalizedSearch = search.trim().toLowerCase();
@@ -752,7 +1079,12 @@ export default function AdminOperatorsPage() {
         !normalizedSearch ||
         operator.name.toLowerCase().includes(normalizedSearch) ||
         operator.email.toLowerCase().includes(normalizedSearch) ||
-        (operator.phone ?? "").toLowerCase().includes(normalizedSearch);
+        (operator.phone ?? "").toLowerCase().includes(normalizedSearch) ||
+        (operator.serviceAreas ?? []).some((area) =>
+          `${area.name} ${area.city} ${area.district}`
+            .toLowerCase()
+            .includes(normalizedSearch)
+        );
 
       const matchesStatus =
         statusFilter === "all" ||
@@ -768,6 +1100,8 @@ export default function AdminOperatorsPage() {
   ).length;
 
   const inactiveCount = operators.length - activeCount;
+
+  /* ----------------------------- Modal handlers --------------------------- */
 
   const openCreateModal = () => {
     setSelectedOperator(null);
@@ -785,11 +1119,14 @@ export default function AdminOperatorsPage() {
     setSelectedOperator(null);
   };
 
+  /* ----------------------------- Save operator ---------------------------- */
+
   const handleOperatorSubmit = async (values: {
     name: string;
     email: string;
     password: string;
     phone: string;
+    serviceAreaIds: string[];
   }) => {
     try {
       setSaving(true);
@@ -808,10 +1145,12 @@ export default function AdminOperatorsPage() {
             email: values.email,
             password: values.password,
             phone: values.phone || undefined,
+            serviceAreaIds: values.serviceAreaIds,
           }
         : {
             name: values.name,
             phone: values.phone,
+            serviceAreaIds: values.serviceAreaIds,
             ...(values.password ? { password: values.password } : {}),
           };
 
@@ -850,9 +1189,11 @@ export default function AdminOperatorsPage() {
 
       setModalMode(null);
       setSelectedOperator(null);
+
       await loadOperators();
     } catch (err) {
       console.error("Operator save error:", err);
+
       toast.error(
         err instanceof Error
           ? err.message
@@ -862,6 +1203,8 @@ export default function AdminOperatorsPage() {
       setSaving(false);
     }
   };
+
+  /* --------------------------- Toggle operator status --------------------- */
 
   const handleToggleStatus = async (operator: Operator) => {
     const nextStatus = operator.isActive === false;
@@ -905,6 +1248,7 @@ export default function AdminOperatorsPage() {
       );
     } catch (err) {
       console.error("Operator status update error:", err);
+
       toast.error(
         err instanceof Error
           ? err.message
@@ -912,6 +1256,8 @@ export default function AdminOperatorsPage() {
       );
     }
   };
+
+  /* ----------------------------- Delete operator -------------------------- */
 
   const handleDeleteOperator = async () => {
     if (!operatorToDelete) return;
@@ -951,6 +1297,7 @@ export default function AdminOperatorsPage() {
       setOperatorToDelete(null);
     } catch (err) {
       console.error("Operator deletion error:", err);
+
       toast.error(
         err instanceof Error
           ? err.message
@@ -961,6 +1308,8 @@ export default function AdminOperatorsPage() {
     }
   };
 
+  /* --------------------------------- Logout -------------------------------- */
+
   const handleLogout = async () => {
     try {
       await authClient.signOut();
@@ -970,6 +1319,8 @@ export default function AdminOperatorsPage() {
       toast.error("Unable to log out. Please try again.");
     }
   };
+
+  /* -------------------------------- Loading -------------------------------- */
 
   if (loading) return <PageSkeleton />;
 
@@ -1491,7 +1842,7 @@ export default function AdminOperatorsPage() {
                 </div>
               )}
 
-              {/* Table */}
+              {/* Operator directory */}
               <div className="overflow-hidden rounded-2xl border border-[#E8E6DC] bg-white">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E8E6DC] px-5 py-4">
                   <div>
@@ -1536,7 +1887,7 @@ export default function AdminOperatorsPage() {
                   <>
                     {/* Desktop table */}
                     <div className="hidden overflow-x-auto md:block">
-                      <table className="w-full min-w-[760px] text-left">
+                      <table className="w-full min-w-[940px] text-left">
                         <thead>
                           <tr className="border-b border-[#E8E6DC] bg-[#FAF9F4]">
                             <th className="px-5 py-4 text-[10px] font-bold uppercase tracking-wider text-[#89917C]">
@@ -1544,6 +1895,9 @@ export default function AdminOperatorsPage() {
                             </th>
                             <th className="px-5 py-4 text-[10px] font-bold uppercase tracking-wider text-[#89917C]">
                               Contact
+                            </th>
+                            <th className="px-5 py-4 text-[10px] font-bold uppercase tracking-wider text-[#89917C]">
+                              Service areas
                             </th>
                             <th className="px-5 py-4 text-[10px] font-bold uppercase tracking-wider text-[#89917C]">
                               Joined
@@ -1584,6 +1938,26 @@ export default function AdminOperatorsPage() {
                                 <p className="mt-1 text-[10px] text-[#929589]">
                                   {operator.phone || "No phone provided"}
                                 </p>
+                              </td>
+
+                              <td className="max-w-[230px] px-5 py-4">
+                                {operator.serviceAreas?.length ? (
+                                  <div className="flex max-w-[220px] flex-wrap gap-1.5">
+                                    {operator.serviceAreas.map((area) => (
+                                      <span
+                                        key={area.id}
+                                        title={`${area.name} — ${area.city}, ${area.district}`}
+                                        className="rounded-md bg-[#EDF2E8] px-2 py-1 text-[9px] font-semibold text-[#45652E]"
+                                      >
+                                        {area.name}
+                                      </span>
+                                    ))}
+                                  </div>
+                                ) : (
+                                  <span className="text-[10px] text-[#A0A496]">
+                                    No areas assigned
+                                  </span>
+                                )}
                               </td>
 
                               <td className="px-5 py-4 text-xs font-medium text-[#74796D]">
@@ -1674,6 +2048,30 @@ export default function AdminOperatorsPage() {
                               <p className="mt-1 text-[10px] text-[#929589]">
                                 {operator.phone || "No phone provided"}
                               </p>
+
+                              <div className="mt-2">
+                                <p className="mb-1 text-[9px] font-bold uppercase tracking-wide text-[#929589]">
+                                  Service areas
+                                </p>
+
+                                {operator.serviceAreas?.length ? (
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {operator.serviceAreas.map((area) => (
+                                      <span
+                                        key={area.id}
+                                        className="rounded-md bg-[#EDF2E8] px-2 py-1 text-[9px] font-semibold text-[#45652E]"
+                                      >
+                                        {area.name}
+                                      </span>
+                                    ))}
+                                  </div>
+                                ) : (
+                                  <p className="text-[10px] text-[#A0A496]">
+                                    No areas assigned
+                                  </p>
+                                )}
+                              </div>
+
                               <p className="mt-2 text-[10px] text-[#929589]">
                                 Joined {formatDate(operator.createdAt)}
                               </p>
@@ -1772,6 +2170,7 @@ export default function AdminOperatorsPage() {
           mode={modalMode}
           operator={selectedOperator}
           saving={saving}
+          serviceAreas={serviceAreas}
           onClose={closeOperatorModal}
           onSubmit={handleOperatorSubmit}
         />

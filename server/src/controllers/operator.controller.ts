@@ -8,9 +8,68 @@ import {
   getOperatorCollection,
   getOperatorByEmail,
 } from "../repositories/operator.repository.js";
+import { getServiceAreaCollection } from "../repositories/service-area.repository.js";
 
 const getString = (value: unknown): string => {
   return typeof value === "string" ? value.trim() : "";
+};
+
+const parseServiceAreaIds = (
+  value: unknown
+): { valid: true; ids: ObjectId[] } | { valid: false } => {
+  if (!Array.isArray(value)) {
+    return { valid: false };
+  }
+
+  const ids: ObjectId[] = [];
+  const seen = new Set<string>();
+
+  for (const item of value) {
+    if (typeof item !== "string" || !ObjectId.isValid(item)) {
+      return { valid: false };
+    }
+
+    const normalizedId = item.toLowerCase();
+
+    if (!seen.has(normalizedId)) {
+      seen.add(normalizedId);
+      ids.push(new ObjectId(item));
+    }
+  }
+
+  return { valid: true, ids };
+};
+
+const validateActiveServiceAreas = async (
+  ids: ObjectId[]
+): Promise<boolean> => {
+  if (ids.length === 0) return true;
+
+  const areas = await getServiceAreaCollection()
+    .find({
+      _id: { $in: ids },
+      isActive: true,
+    })
+    .project({ _id: 1 })
+    .toArray();
+
+  return areas.length === ids.length;
+};
+
+const getServiceAreaDetails = async (ids: ObjectId[] = []) => {
+  if (ids.length === 0) return [];
+
+  const areas = await getServiceAreaCollection()
+    .find({ _id: { $in: ids } })
+    .project({ _id: 1, name: 1, city: 1, district: 1 })
+    .toArray();
+
+  return areas.map((area) => ({
+    id: area._id.toString(),
+    name: area.name,
+    city: area.city,
+    district: area.district,
+  }));
 };
 
 // Admin: retrieve all operators.
@@ -24,16 +83,25 @@ export const getAllOperators = async (
       .sort({ createdAt: -1 })
       .toArray();
 
-    const safeOperators = operators.map((operator) => ({
-      id: operator._id.toString(),
-      name: operator.name,
-      email: operator.email,
-      phone: operator.phone ?? "",
-      image: operator.image ?? null,
-      isActive: operator.isActive !== false,
-      createdAt: operator.createdAt,
-      updatedAt: operator.updatedAt,
-    }));
+    const safeOperators = await Promise.all(
+      operators.map(async (operator) => {
+        const serviceAreaIds = operator.serviceAreaIds ?? [];
+        const serviceAreas = await getServiceAreaDetails(serviceAreaIds);
+
+        return {
+          id: operator._id.toString(),
+          name: operator.name,
+          email: operator.email,
+          phone: operator.phone ?? "",
+          image: operator.image ?? null,
+          isActive: operator.isActive !== false,
+          serviceAreaIds: serviceAreaIds.map((id) => id.toString()),
+          serviceAreas,
+          createdAt: operator.createdAt,
+          updatedAt: operator.updatedAt,
+        };
+      })
+    );
 
     res.status(200).json({
       success: true,
@@ -106,6 +174,35 @@ export const createOperator = async (
       return;
     }
 
+    if (!Array.isArray(req.body?.serviceAreaIds)) {
+      res.status(400).json({
+        success: false,
+        message: "Please select the operator's service areas.",
+      });
+      return;
+    }
+
+    const parsedAreas = parseServiceAreaIds(req.body.serviceAreaIds);
+
+    if (!parsedAreas.valid) {
+      res.status(400).json({
+        success: false,
+        message: "One or more selected service areas are invalid.",
+      });
+      return;
+    }
+
+    const validAreas = await validateActiveServiceAreas(parsedAreas.ids);
+
+    if (!validAreas) {
+      res.status(400).json({
+        success: false,
+        message:
+          "One or more selected service areas do not exist or are inactive. Refresh the service areas and try again.",
+      });
+      return;
+    }
+
     const existingOperator = await getOperatorByEmail(email);
 
     if (existingOperator) {
@@ -148,6 +245,7 @@ export const createOperator = async (
         $set: {
           role: "operator",
           isActive: true,
+          serviceAreaIds: parsedAreas.ids,
           updatedAt: new Date(),
         },
       }
@@ -155,14 +253,14 @@ export const createOperator = async (
 
     if (updateResult.matchedCount !== 1) {
       console.error(
-        "Operator account created, but role assignment failed:",
+        "Operator account created, but role or service area assignment failed:",
         result.user.id
       );
 
       res.status(500).json({
         success: false,
         message:
-          "The account was created, but Operator permissions could not be assigned. Please check the user collection before retrying.",
+          "The account was created, but Operator permissions or service areas could not be assigned. Please check the user collection before retrying.",
       });
       return;
     }
@@ -170,6 +268,8 @@ export const createOperator = async (
     const operator = await db.collection("user").findOne({
       _id: userId,
     });
+
+    const serviceAreas = await getServiceAreaDetails(parsedAreas.ids);
 
     res.status(201).json({
       success: true,
@@ -182,6 +282,8 @@ export const createOperator = async (
         image: operator?.image ?? null,
         isActive: true,
         role: "operator",
+        serviceAreaIds: parsedAreas.ids.map((id) => id.toString()),
+        serviceAreas,
         createdAt: operator?.createdAt ?? new Date(),
       },
     });
@@ -208,7 +310,7 @@ export const createOperator = async (
   }
 };
 
-// Admin: update operator information, password, or active status.
+// Admin: update operator information, password, active status, or service areas.
 export const updateOperator = async (
   req: Request,
   res: Response
@@ -245,6 +347,7 @@ export const updateOperator = async (
       name?: string;
       phone?: string;
       isActive?: boolean;
+      serviceAreaIds?: ObjectId[];
     } = {};
 
     if (req.body?.name !== undefined) {
@@ -285,6 +388,31 @@ export const updateOperator = async (
       }
 
       updates.isActive = req.body.isActive;
+    }
+
+    if (req.body?.serviceAreaIds !== undefined) {
+      const parsedAreas = parseServiceAreaIds(req.body.serviceAreaIds);
+
+      if (!parsedAreas.valid) {
+        res.status(400).json({
+          success: false,
+          message: "One or more selected service areas are invalid.",
+        });
+        return;
+      }
+
+      const validAreas = await validateActiveServiceAreas(parsedAreas.ids);
+
+      if (!validAreas) {
+        res.status(400).json({
+          success: false,
+          message:
+            "One or more selected service areas do not exist or are inactive. Refresh the service areas and try again.",
+        });
+        return;
+      }
+
+      updates.serviceAreaIds = parsedAreas.ids;
     }
 
     // Password is optional during editing.
@@ -380,6 +508,9 @@ export const updateOperator = async (
       role: "operator",
     });
 
+    const serviceAreaIds = updatedOperator?.serviceAreaIds ?? [];
+    const serviceAreas = await getServiceAreaDetails(serviceAreaIds);
+
     res.status(200).json({
       success: true,
       message: newPassword
@@ -392,6 +523,8 @@ export const updateOperator = async (
         phone: updatedOperator?.phone ?? "",
         image: updatedOperator?.image ?? null,
         isActive: updatedOperator?.isActive !== false,
+        serviceAreaIds: serviceAreaIds.map((areaId) => areaId.toString()),
+        serviceAreas,
         updatedAt: updatedOperator?.updatedAt,
       },
     });
