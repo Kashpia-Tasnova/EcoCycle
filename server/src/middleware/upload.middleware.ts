@@ -1,4 +1,3 @@
-
 import multer from "multer";
 
 const allowedMimeTypes = [
@@ -12,7 +11,7 @@ const upload = multer({
   storage: multer.memoryStorage(),
 
   limits: {
-    fileSize: 5 * 1024 * 1024, // 5 MB
+    fileSize: 5 * 1024 * 1024,
   },
 
   fileFilter: (_req, file, callback) => {
@@ -27,3 +26,7 @@ const upload = multer({
 });
 
 export const uploadProfileImage = upload.single("profileImage");
+
+export const uploadWasteImage = upload.single("wasteImage");
+
+export const uploadCategoryImage = upload.single("categoryImage");

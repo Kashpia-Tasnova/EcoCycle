@@ -2,19 +2,26 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import type { ChangeEvent, FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  ArrowRight,
   CalendarDays,
+  Check,
   CheckCircle2,
   Clock3,
+  ImagePlus,
   Leaf,
   Loader2,
   MapPin,
   Package,
   Scale,
+  Trash2,
   Truck,
+  Upload,
+  X,
 } from "lucide-react";
 import toast from "react-hot-toast";
 
@@ -30,15 +37,31 @@ interface WasteCategory {
   isActive: boolean;
 }
 
-interface CategoriesResponse {
-  success: boolean;
-  message?: string;
-  data: WasteCategory[];
+interface ServiceArea {
+  _id: string;
+  name: string;
+  city: string;
+  district: string;
+  description?: string;
+  isActive: boolean;
 }
 
-interface FormData {
+interface ApiResponse<T> {
+  success: boolean;
+  message?: string;
+  data: T;
+}
+
+interface WasteItemForm {
   categoryId: string;
   estimatedWeightKg: string;
+  description: string;
+  imageUrl: string;
+  imageName: string;
+  uploading: boolean;
+}
+
+interface PickupFormData {
   street: string;
   area: string;
   city: string;
@@ -46,23 +69,12 @@ interface FormData {
   additionalDetails: string;
   preferredDate: string;
   preferredTimeSlot: string;
-  description: string;
-  imageUrl: string;
+  instructions: string;
 }
 
-const initialFormData: FormData = {
-  categoryId: "",
-  estimatedWeightKg: "",
-  street: "",
-  area: "",
-  city: "",
-  postalCode: "",
-  additionalDetails: "",
-  preferredDate: "",
-  preferredTimeSlot: "",
-  description: "",
-  imageUrl: "",
-};
+interface SubmittedRequest {
+  requestNumber?: string;
+}
 
 const timeSlots = [
   "09:00 AM - 12:00 PM",
@@ -70,71 +82,124 @@ const timeSlots = [
   "03:00 PM - 06:00 PM",
 ];
 
-const inputClass =
-  "mt-2 w-full rounded-xl border border-[#D8DACE] bg-white px-4 py-3 text-sm text-[#1B1C19] outline-none transition placeholder:text-[#A0A397] hover:border-[#9AA58D] focus:border-[#556349] focus:ring-2 focus:ring-[#556349]/10";
+const initialPickupData: PickupFormData = {
+  street: "",
+  area: "",
+  city: "",
+  postalCode: "",
+  additionalDetails: "",
+  preferredDate: "",
+  preferredTimeSlot: "",
+  instructions: "",
+};
 
-const labelClass =
-  "text-sm font-semibold text-[#283323]";
+const inputClass =
+  "mt-2 w-full rounded-xl border border-[#D8DACE] bg-white px-4 py-3 text-sm text-[#1B1C19] outline-none transition placeholder:text-[#A0A397] hover:border-[#9AA58D] focus:border-[#556349] focus:ring-2 focus:ring-[#556349]/10 disabled:cursor-not-allowed disabled:bg-[#F5F5F0]";
+
+const labelClass = "text-sm font-semibold text-[#283323]";
+
+const formatMoney = (amount: number) =>
+  `৳${amount.toLocaleString("en-BD", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+
+const getLocalDate = () => {
+  const date = new Date();
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+};
 
 export default function RequestPickupPage() {
   const router = useRouter();
 
   const [categories, setCategories] = useState<WasteCategory[]>([]);
-  const [categoriesLoading, setCategoriesLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
-  const [formData, setFormData] = useState<FormData>(initialFormData);
+  const [serviceAreas, setServiceAreas] = useState<ServiceArea[]>([]);
 
-  const selectedCategory = useMemo(
-    () => categories.find((category) => category._id === formData.categoryId),
-    [categories, formData.categoryId]
+  const [categoriesLoading, setCategoriesLoading] = useState(true);
+  const [areasLoading, setAreasLoading] = useState(true);
+
+  const [step, setStep] = useState(1);
+  const [items, setItems] = useState<WasteItemForm[]>([]);
+  const [pickupData, setPickupData] =
+    useState<PickupFormData>(initialPickupData);
+
+  const [submitting, setSubmitting] = useState(false);
+  const [submittedRequest, setSubmittedRequest] =
+    useState<SubmittedRequest | null>(null);
+
+  const minimumDate = useMemo(() => getLocalDate(), []);
+
+  const selectedCategories = useMemo(
+    () =>
+      items
+        .map((item) => ({
+          item,
+          category: categories.find(
+            (category) => category._id === item.categoryId
+          ),
+        }))
+        .filter(
+          (
+            entry
+          ): entry is {
+            item: WasteItemForm;
+            category: WasteCategory;
+          } => Boolean(entry.category)
+        ),
+    [items, categories]
   );
 
-  const estimatedFee = useMemo(() => {
-    const weight = Number(formData.estimatedWeightKg);
-    const rate = selectedCategory?.pricePerKg;
+  const totalWeight = useMemo(
+    () =>
+      items.reduce((total, item) => {
+        const weight = Number(item.estimatedWeightKg);
+        return total + (Number.isFinite(weight) ? weight : 0);
+      }, 0),
+    [items]
+  );
 
-    if (
-      !Number.isFinite(weight) ||
-      weight <= 0 ||
-      typeof rate !== "number" ||
-      !Number.isFinite(rate)
-    ) {
-      return null;
-    }
+  const estimatedFee = useMemo(
+    () =>
+      selectedCategories.reduce((total, { item, category }) => {
+        const weight = Number(item.estimatedWeightKg);
+        const rate = category.pricePerKg;
 
-    return Number((weight * rate).toFixed(2));
-  }, [formData.estimatedWeightKg, selectedCategory]);
+        if (
+          !Number.isFinite(weight) ||
+          weight <= 0 ||
+          typeof rate !== "number" ||
+          !Number.isFinite(rate)
+        ) {
+          return total;
+        }
 
-  const minimumDate = useMemo(() => {
-    const date = new Date();
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, "0");
-    const day = String(date.getDate()).padStart(2, "0");
+        return total + weight * rate;
+      }, 0),
+    [selectedCategories]
+  );
 
-    return `${year}-${month}-${day}`;
-  }, []);
+  const loadData = useCallback(async () => {
+    const apiUrl = (
+      process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"
+    ).replace(/\/$/, "");
 
-  const loadCategories = useCallback(async () => {
     try {
       setCategoriesLoading(true);
-
-      const apiUrl = (
-        process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"
-      ).replace(/\/$/, "");
 
       const response = await fetch(`${apiUrl}/api/categories`, {
         cache: "no-store",
       });
 
-      if (!response.ok) {
-        throw new Error("Unable to load waste categories.");
-      }
+      const result: ApiResponse<WasteCategory[]> =
+        await response.json();
 
-      const result: CategoriesResponse = await response.json();
-
-      if (!result.success || !Array.isArray(result.data)) {
+      if (!response.ok || !result.success || !Array.isArray(result.data)) {
         throw new Error(
-          result.message || "Unexpected category response from server."
+          result.message || "Unable to load waste categories."
         );
       }
 
@@ -142,7 +207,7 @@ export default function RequestPickupPage() {
         result.data.filter((category) => category.isActive)
       );
     } catch (error) {
-      console.error("Pickup category loading error:", error);
+      console.error("Category loading error:", error);
 
       toast.error(
         error instanceof Error
@@ -152,80 +217,312 @@ export default function RequestPickupPage() {
     } finally {
       setCategoriesLoading(false);
     }
+
+    try {
+      setAreasLoading(true);
+
+      const response = await fetch(
+        `${apiUrl}/api/service-areas/active`,
+        { cache: "no-store" }
+      );
+
+      const result: ApiResponse<ServiceArea[]> =
+        await response.json();
+
+      if (!response.ok || !result.success || !Array.isArray(result.data)) {
+        throw new Error(
+          result.message || "Unable to load available service areas."
+        );
+      }
+
+      setServiceAreas(
+        result.data.filter((area) => area.isActive)
+      );
+    } catch (error) {
+      console.error("Service area loading error:", error);
+
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Unable to load service areas."
+      );
+    } finally {
+      setAreasLoading(false);
+    }
   }, []);
 
   useEffect(() => {
-    void loadCategories();
-  }, [loadCategories]);
+    void loadData();
+  }, [loadData]);
 
-  const updateField = (
-    field: keyof FormData,
+  const toggleCategory = (category: WasteCategory) => {
+    setItems((previous) => {
+      const alreadySelected = previous.some(
+        (item) => item.categoryId === category._id
+      );
+
+      if (alreadySelected) {
+        return previous.filter(
+          (item) => item.categoryId !== category._id
+        );
+      }
+
+      return [
+        ...previous,
+        {
+          categoryId: category._id,
+          estimatedWeightKg: "",
+          description: "",
+          imageUrl: "",
+          imageName: "",
+          uploading: false,
+        },
+      ];
+    });
+  };
+
+  const updateItem = (
+    categoryId: string,
+    field: keyof WasteItemForm,
+    value: string | boolean
+  ) => {
+    setItems((previous) =>
+      previous.map((item) =>
+        item.categoryId === categoryId
+          ? { ...item, [field]: value }
+          : item
+      )
+    );
+  };
+
+  const updatePickupField = (
+    field: keyof PickupFormData,
     value: string
   ) => {
-    setFormData((previous) => ({
+    setPickupData((previous) => ({
       ...previous,
       [field]: value,
     }));
   };
 
-  const handleSubmit = async (
-    event: React.FormEvent<HTMLFormElement>
+  const handleAreaChange = (areaId: string) => {
+    const selectedArea = serviceAreas.find(
+      (area) => area._id === areaId
+    );
+
+    setPickupData((previous) => ({
+      ...previous,
+      area: selectedArea?.name || "",
+      city: selectedArea?.city || "",
+    }));
+  };
+
+  const handleImageUpload = async (
+    categoryId: string,
+    event: ChangeEvent<HTMLInputElement>
   ) => {
+    const file = event.target.files?.[0];
+
+    if (!file) return;
+
+    const allowedTypes = [
+      "image/jpeg",
+      "image/png",
+      "image/webp",
+      "image/avif",
+    ];
+
+    if (!allowedTypes.includes(file.type)) {
+      toast.error("Only JPG, PNG, WebP, and AVIF images are allowed.");
+      event.target.value = "";
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("Image size must not exceed 5 MB.");
+      event.target.value = "";
+      return;
+    }
+
+    updateItem(categoryId, "uploading", true);
+
+    try {
+      const formData = new FormData();
+      formData.append("wasteImage", file);
+
+      const response = await authenticatedFetch(
+        "/api/uploads/waste-image",
+        {
+          method: "POST",
+          body: formData,
+        }
+      );
+
+      const result = await response.json();
+
+      if (response.status === 401) {
+        toast.error("Your session has expired. Please log in again.");
+        router.replace("/login");
+        return;
+      }
+
+      if (!response.ok || !result.success || !result.data?.imageUrl) {
+        throw new Error(
+          result.message || "Unable to upload waste image."
+        );
+      }
+
+      updateItem(categoryId, "imageUrl", result.data.imageUrl);
+      updateItem(categoryId, "imageName", file.name);
+
+      toast.success("Waste image uploaded successfully.");
+    } catch (error) {
+      console.error("Waste image upload error:", error);
+
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Unable to upload waste image."
+      );
+    } finally {
+      updateItem(categoryId, "uploading", false);
+      event.target.value = "";
+    }
+  };
+
+  const removeImage = (categoryId: string) => {
+    updateItem(categoryId, "imageUrl", "");
+    updateItem(categoryId, "imageName", "");
+    toast.success("Waste image removed.");
+  };
+
+  const validateStep = (currentStep: number): boolean => {
+    if (currentStep === 1) {
+      if (items.length === 0) {
+        toast.error("Please select at least one waste category.");
+        return false;
+      }
+
+      return true;
+    }
+
+    if (currentStep === 2) {
+      if (items.length === 0) {
+        toast.error("Please select at least one waste category.");
+        setStep(1);
+        return false;
+      }
+
+      const invalidItem = items.find((item) => {
+        const weight = Number(item.estimatedWeightKg);
+        const category = categories.find(
+          (entry) => entry._id === item.categoryId
+        );
+
+        return (
+          !Number.isFinite(weight) ||
+          weight <= 0 ||
+          typeof category?.pricePerKg !== "number" ||
+          !Number.isFinite(category.pricePerKg) ||
+          category.pricePerKg < 0
+        );
+      });
+
+      if (invalidItem) {
+        toast.error(
+          "Enter a valid weight and make sure every selected category has a collection rate."
+        );
+        return false;
+      }
+
+      if (items.some((item) => item.uploading)) {
+        toast.error("Please wait until all image uploads finish.");
+        return false;
+      }
+
+      return true;
+    }
+
+    if (currentStep === 3) {
+      if (
+        !pickupData.street.trim() ||
+        !pickupData.area ||
+        !pickupData.city
+      ) {
+        toast.error("Please complete your pickup address.");
+        return false;
+      }
+
+      return true;
+    }
+
+    if (currentStep === 4) {
+      if (!pickupData.preferredDate) {
+        toast.error("Please select a preferred pickup date.");
+        return false;
+      }
+
+      if (pickupData.preferredDate < minimumDate) {
+        toast.error("Please select today or a future date.");
+        return false;
+      }
+
+      if (!pickupData.preferredTimeSlot) {
+        toast.error("Please select a preferred pickup time.");
+        return false;
+      }
+
+      return true;
+    }
+
+    return true;
+  };
+
+  const goNext = () => {
+    if (!validateStep(step)) return;
+
+    setStep((previous) => Math.min(previous + 1, 5));
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const goBack = () => {
+    setStep((previous) => Math.max(previous - 1, 1));
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
     if (submitting) return;
 
-    if (!selectedCategory) {
-      toast.error("Please select a waste category.");
-      return;
-    }
-
-    if (
-      typeof selectedCategory.pricePerKg !== "number" ||
-      !Number.isFinite(selectedCategory.pricePerKg) ||
-      selectedCategory.pricePerKg < 0
-    ) {
-      toast.error(
-        "A collection rate is not available for this category."
-      );
-      return;
-    }
-
-    const weight = Number(formData.estimatedWeightKg);
-
-    if (!Number.isFinite(weight) || weight <= 0) {
-      toast.error("Please enter a valid estimated waste weight.");
-      return;
-    }
-
-    if (formData.preferredDate < minimumDate) {
-      toast.error("Please select today or a future pickup date.");
-      return;
-    }
-
-    if (!formData.preferredTimeSlot) {
-      toast.error("Please select a preferred pickup time.");
-      return;
+    for (let currentStep = 1; currentStep <= 4; currentStep += 1) {
+      if (!validateStep(currentStep)) {
+        setStep(currentStep);
+        return;
+      }
     }
 
     try {
       setSubmitting(true);
 
       const payload = {
-        categoryId: formData.categoryId,
-        estimatedWeightKg: weight,
+        items: items.map((item) => ({
+          categoryId: item.categoryId,
+          estimatedWeightKg: Number(item.estimatedWeightKg),
+          description: item.description.trim() || undefined,
+          imageUrl: item.imageUrl || undefined,
+        })),
         address: {
-          street: formData.street.trim(),
-          area: formData.area.trim(),
-          city: formData.city.trim(),
-          postalCode: formData.postalCode.trim() || undefined,
+          street: pickupData.street.trim(),
+          area: pickupData.area,
+          city: pickupData.city,
+          postalCode: pickupData.postalCode.trim() || undefined,
           additionalDetails:
-            formData.additionalDetails.trim() || undefined,
+            pickupData.additionalDetails.trim() || undefined,
         },
-        preferredDate: formData.preferredDate,
-        preferredTimeSlot: formData.preferredTimeSlot,
-        description: formData.description.trim() || undefined,
-        imageUrl: formData.imageUrl.trim() || undefined,
+        preferredDate: pickupData.preferredDate,
+        preferredTimeSlot: pickupData.preferredTimeSlot,
+        description: pickupData.instructions.trim() || undefined,
       };
 
       const response = await authenticatedFetch(
@@ -253,12 +550,13 @@ export default function RequestPickupPage() {
         );
       }
 
+      const requestNumber =
+        result.data?.requestNumber ||
+        result.data?.request?.requestNumber;
+
+      setSubmittedRequest({ requestNumber });
       toast.success("Your waste pickup request was submitted!");
-
-      setFormData(initialFormData);
-
-      router.push("/customer/dashboard");
-      router.refresh();
+      window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (error) {
       console.error("Waste pickup submission error:", error);
 
@@ -272,11 +570,71 @@ export default function RequestPickupPage() {
     }
   };
 
+  const stepTitles = [
+    "Select Categories",
+    "Waste Details",
+    "Pickup Address",
+    "Schedule",
+    "Review & Submit",
+  ];
+
+  if (submittedRequest) {
+    return (
+      <div className="min-h-screen bg-[#FAF9F4] px-4 py-12 sm:px-6">
+        <div className="mx-auto max-w-2xl rounded-3xl border border-[#DCE2D5] bg-white p-7 text-center shadow-[0_8px_35px_rgba(40,70,21,0.06)] sm:p-12">
+          <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-[#E9EDE2] text-[#284615]">
+            <CheckCircle2 size={42} />
+          </div>
+
+          <p className="mt-7 text-xs font-bold uppercase tracking-[0.18em] text-[#7A896D]">
+            EcoCycle Collection Service
+          </p>
+
+          <h1 className="mt-3 font-heading text-3xl font-bold text-[#1B1C19]">
+            Request Submitted!
+          </h1>
+
+          <p className="mx-auto mt-4 max-w-md text-sm leading-7 text-[#74796D]">
+            Your pickup request has been successfully submitted.
+            Our team will review the details and update you when
+            your collection is approved.
+          </p>
+
+          {submittedRequest.requestNumber && (
+            <div className="mt-8 rounded-2xl border border-[#DCE2D5] bg-[#EFF2E9] p-5">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#68745D]">
+                Your Request Number
+              </p>
+
+              <p className="mt-2 break-all font-mono text-xl font-bold text-[#284615]">
+                {submittedRequest.requestNumber}
+              </p>
+            </div>
+          )}
+
+          <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
+            <Link
+              href="/customer/dashboard"
+              className="inline-flex items-center justify-center rounded-xl bg-[#284615] px-6 py-3 text-sm font-bold text-white transition hover:bg-[#3F5E2A]"
+            >
+              Back to Dashboard
+            </Link>
+
+            <Link
+              href="/customer/dashboard/requests"
+              className="inline-flex items-center justify-center rounded-xl border border-[#D8DACE] px-6 py-3 text-sm font-semibold text-[#556349] transition hover:bg-[#F5F4EF]"
+            >
+              View My Requests
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#FAF9F4] px-4 py-8 sm:px-6 lg:px-10">
       <div className="mx-auto max-w-5xl">
-
-        {/* Back navigation */}
         <Link
           href="/customer/dashboard"
           className="inline-flex items-center gap-2 text-sm font-semibold text-[#556349] transition hover:text-[#B45309]"
@@ -285,7 +643,6 @@ export default function RequestPickupPage() {
           Back to Dashboard
         </Link>
 
-        {/* Page heading */}
         <div className="mt-7">
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-[#7A896D]">
             <Leaf size={15} />
@@ -298,12 +655,10 @@ export default function RequestPickupPage() {
 
           <p className="mt-3 max-w-2xl text-sm leading-7 text-[#74796D] sm:text-base">
             Schedule a convenient collection for your recyclable
-            waste. Provide the details below to create your pickup
-            request.
+            waste. Follow the five steps to submit your pickup request.
           </p>
         </div>
 
-        {/* Information banner */}
         <div className="mt-8 flex items-start gap-4 rounded-2xl border border-[#DCE2D5] bg-[#EFF2E9] p-5">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white text-[#284615]">
             <Truck size={21} />
@@ -315,459 +670,920 @@ export default function RequestPickupPage() {
             </h2>
 
             <p className="mt-1 text-xs leading-6 text-[#68745D] sm:text-sm">
-              Select your waste category, estimate its weight,
-              and choose a convenient pickup date and time.
-              Your request will be reviewed by our team.
+              Select multiple waste categories, provide their estimated
+              weights, and choose your preferred collection schedule.
             </p>
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-8 space-y-7">
+        {/* Step progress */}
+        <div className="mt-8 rounded-2xl border border-[#E4E3DA] bg-white p-5 sm:p-6">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm font-bold text-[#283323]">
+              Step {step} of 5
+            </p>
 
-          {/* Waste information */}
-          <section className="rounded-2xl border border-[#E4E3DA] bg-white p-5 shadow-[0_4px_20px_rgba(40,70,21,0.035)] sm:p-7">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E9EDE2] text-[#284615]">
-                <Package size={19} />
-              </div>
+            <p className="text-xs font-semibold text-[#7A896D]">
+              {stepTitles[step - 1]}
+            </p>
+          </div>
 
-              <div>
-                <h2 className="font-heading text-lg font-bold text-[#1B1C19]">
-                  Waste Information
-                </h2>
+          <div className="mt-4 grid grid-cols-5 gap-2">
+            {stepTitles.map((title, index) => {
+              const stepNumber = index + 1;
+              const completed = stepNumber < step;
+              const active = stepNumber === step;
 
-                <p className="mt-1 text-xs text-[#85897D]">
-                  Tell us what you want to recycle.
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-7 grid grid-cols-1 gap-6 sm:grid-cols-2">
-
-              {/* Category */}
-              <div className="sm:col-span-2">
-                <label htmlFor="categoryId" className={labelClass}>
-                  Waste Category <span className="text-[#B45309]">*</span>
-                </label>
-
-                <select
-                  id="categoryId"
-                  value={formData.categoryId}
-                  onChange={(event) =>
-                    updateField("categoryId", event.target.value)
-                  }
-                  required
-                  disabled={categoriesLoading}
-                  className={inputClass}
-                >
-                  <option value="">
-                    {categoriesLoading
-                      ? "Loading categories..."
-                      : "Select a waste category"}
-                  </option>
-
-                  {categories.map((category) => (
-                    <option key={category._id} value={category._id}>
-                      {category.name}
-                      {typeof category.pricePerKg === "number"
-                        ? ` — ৳${category.pricePerKg}/kg`
-                        : " — Rate unavailable"}
-                    </option>
-                  ))}
-                </select>
-
-                {!categoriesLoading && categories.length === 0 && (
-                  <p className="mt-2 text-xs text-[#B45309]">
-                    No active waste categories are currently available.
-                  </p>
-                )}
-
-                {selectedCategory?.description && (
-                  <p className="mt-2 text-xs leading-6 text-[#74796D]">
-                    {selectedCategory.description}
-                  </p>
-                )}
-
-                {selectedCategory?.acceptedWaste?.length ? (
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {selectedCategory.acceptedWaste.map((item) => (
-                      <span
-                        key={item}
-                        className="rounded-lg bg-[#EFF2E9] px-3 py-1.5 text-xs font-medium text-[#556349]"
-                      >
-                        {item}
-                      </span>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-
-              {/* Estimated weight */}
-              <div>
-                <label htmlFor="weight" className={labelClass}>
-                  Estimated Weight (kg){" "}
-                  <span className="text-[#B45309]">*</span>
-                </label>
-
-                <div className="relative">
-                  <Scale
-                    size={17}
-                    className="absolute left-4 top-1/2 -translate-y-1/2 text-[#89917F]"
+              return (
+                <div key={title}>
+                  <div
+                    className={`h-2 rounded-full transition ${
+                      completed || active
+                        ? "bg-[#556D3B]"
+                        : "bg-[#E8E9E1]"
+                    }`}
                   />
+
+                  <p
+                    className={`mt-2 hidden text-[10px] font-semibold sm:block ${
+                      active
+                        ? "text-[#284615]"
+                        : completed
+                          ? "text-[#68745D]"
+                          : "text-[#A0A397]"
+                    }`}
+                  >
+                    {title}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <form onSubmit={handleSubmit} className="mt-7">
+          {/* STEP 1: Categories */}
+          {step === 1 && (
+            <section className="rounded-2xl border border-[#E4E3DA] bg-white p-5 shadow-[0_4px_20px_rgba(40,70,21,0.035)] sm:p-7">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E9EDE2] text-[#284615]">
+                  <Package size={19} />
+                </div>
+
+                <div>
+                  <h2 className="font-heading text-lg font-bold text-[#1B1C19]">
+                    Select Waste Categories
+                  </h2>
+
+                  <p className="mt-1 text-xs text-[#85897D]">
+                    Select one or more categories you want to recycle.
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-6 flex items-center justify-between rounded-xl bg-[#F3F5EF] px-4 py-3">
+                <span className="text-xs font-medium text-[#68745D]">
+                  Selected categories
+                </span>
+
+                <span className="text-sm font-bold text-[#284615]">
+                  {items.length} selected
+                </span>
+              </div>
+
+              {categoriesLoading ? (
+                <div className="flex min-h-48 items-center justify-center gap-3 text-sm text-[#68745D]">
+                  <Loader2 size={20} className="animate-spin" />
+                  Loading available categories...
+                </div>
+              ) : categories.length === 0 ? (
+                <div className="mt-6 rounded-xl border border-dashed border-[#D8DACE] p-8 text-center">
+                  <Package
+                    size={30}
+                    className="mx-auto text-[#9AA58D]"
+                  />
+
+                  <p className="mt-3 text-sm font-semibold text-[#283323]">
+                    No active categories available
+                  </p>
+
+                  <p className="mt-2 text-xs text-[#85897D]">
+                    Please check again later or contact EcoCycle support.
+                  </p>
+                </div>
+              ) : (
+                <div className="mt-6 grid gap-4 sm:grid-cols-2">
+                  {categories.map((category) => {
+                    const selected = items.some(
+                      (item) => item.categoryId === category._id
+                    );
+
+                    return (
+                      <button
+                        key={category._id}
+                        type="button"
+                        onClick={() => toggleCategory(category)}
+                        className={`relative rounded-2xl border p-5 text-left transition ${
+                          selected
+                            ? "border-[#556D3B] bg-[#F3F5EF] ring-2 ring-[#556D3B]/10"
+                            : "border-[#E4E3DA] bg-white hover:border-[#9AA58D] hover:bg-[#FAFAF7]"
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#E9EDE2] text-[#284615]">
+                            <Package size={20} />
+                          </div>
+
+                          <span
+                            className={`flex h-6 w-6 items-center justify-center rounded-full border ${
+                              selected
+                                ? "border-[#556D3B] bg-[#556D3B] text-white"
+                                : "border-[#D8DACE] text-transparent"
+                            }`}
+                          >
+                            <Check size={15} />
+                          </span>
+                        </div>
+
+                        <h3 className="mt-4 text-sm font-bold text-[#283323]">
+                          {category.name}
+                        </h3>
+
+                        {category.description && (
+                          <p className="mt-2 line-clamp-3 text-xs leading-6 text-[#74796D]">
+                            {category.description}
+                          </p>
+                        )}
+
+                        <div className="mt-4 flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-[#68745D]">
+                            Collection rate
+                          </span>
+
+                          <span className="text-sm font-bold text-[#284615]">
+                            {typeof category.pricePerKg === "number"
+                              ? `${formatMoney(category.pricePerKg)}/kg`
+                              : "Rate unavailable"}
+                          </span>
+                        </div>
+
+                        {category.acceptedWaste?.length > 0 && (
+                          <div className="mt-3 flex flex-wrap gap-1.5">
+                            {category.acceptedWaste.slice(0, 4).map((waste) => (
+                              <span
+                                key={waste}
+                                className="rounded-md bg-white px-2 py-1 text-[10px] text-[#68745D]"
+                              >
+                                {waste}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              <p className="mt-5 text-xs leading-6 text-[#85897D]">
+                You can select multiple categories. You will provide
+                the estimated weight and optional image separately
+                for each category in the next step.
+              </p>
+            </section>
+          )}
+
+          {/* STEP 2: Waste details */}
+          {step === 2 && (
+            <section className="rounded-2xl border border-[#E4E3DA] bg-white p-5 shadow-[0_4px_20px_rgba(40,70,21,0.035)] sm:p-7">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E9EDE2] text-[#284615]">
+                  <Scale size={19} />
+                </div>
+
+                <div>
+                  <h2 className="font-heading text-lg font-bold text-[#1B1C19]">
+                    Waste Details
+                  </h2>
+
+                  <p className="mt-1 text-xs text-[#85897D]">
+                    Provide separate information for each category.
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-6 space-y-5">
+                {selectedCategories.map(({ item, category }) => {
+                  const weight = Number(item.estimatedWeightKg);
+                  const rate = category.pricePerKg;
+                  const fee =
+                    Number.isFinite(weight) &&
+                    weight > 0 &&
+                    typeof rate === "number"
+                      ? weight * rate
+                      : null;
+
+                  return (
+                    <div
+                      key={category._id}
+                      className="rounded-2xl border border-[#E4E3DA] bg-[#FCFCFA] p-5"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <h3 className="text-sm font-bold text-[#283323]">
+                            {category.name}
+                          </h3>
+
+                          <p className="mt-1 text-xs text-[#85897D]">
+                            Rate:{" "}
+                            {typeof rate === "number"
+                              ? `${formatMoney(rate)} per kg`
+                              : "Unavailable"}
+                          </p>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => toggleCategory(category)}
+                          className="rounded-lg p-2 text-[#89917F] transition hover:bg-[#F1E9E4] hover:text-[#B45309]"
+                          title="Remove category"
+                        >
+                          <Trash2 size={17} />
+                        </button>
+                      </div>
+
+                      <div className="mt-5 grid gap-5 sm:grid-cols-2">
+                        <div>
+                          <label
+                            htmlFor={`weight-${category._id}`}
+                            className={labelClass}
+                          >
+                            Estimated Weight (kg) *
+                          </label>
+
+                          <input
+                            id={`weight-${category._id}`}
+                            type="number"
+                            min="0.01"
+                            step="0.01"
+                            placeholder="e.g. 5"
+                            value={item.estimatedWeightKg}
+                            onChange={(event) =>
+                              updateItem(
+                                category._id,
+                                "estimatedWeightKg",
+                                event.target.value
+                              )
+                            }
+                            className={inputClass}
+                          />
+                        </div>
+
+                        <div>
+                          <label className={labelClass}>
+                            Estimated Fee
+                          </label>
+
+                          <div className="mt-2 flex min-h-[48px] items-center justify-between rounded-xl border border-[#DCE2D5] bg-[#F3F5EF] px-4">
+                            <span className="text-xs text-[#74796D]">
+                              Category total
+                            </span>
+
+                            <span className="font-mono text-base font-bold text-[#284615]">
+                              {fee !== null
+                                ? formatMoney(fee)
+                                : "—"}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="sm:col-span-2">
+                          <label
+                            htmlFor={`description-${category._id}`}
+                            className={labelClass}
+                          >
+                            Waste Description (Optional)
+                          </label>
+
+                          <textarea
+                            id={`description-${category._id}`}
+                            rows={2}
+                            maxLength={1000}
+                            placeholder="Describe the materials or condition of this waste..."
+                            value={item.description}
+                            onChange={(event) =>
+                              updateItem(
+                                category._id,
+                                "description",
+                                event.target.value
+                              )
+                            }
+                            className={inputClass}
+                          />
+                        </div>
+
+                        <div className="sm:col-span-2">
+                          <label className={labelClass}>
+                            Waste Image (Optional)
+                          </label>
+
+                          {item.imageUrl ? (
+                            <div className="mt-2 flex flex-col gap-3 rounded-xl border border-[#DCE2D5] bg-[#F3F5EF] p-4 sm:flex-row sm:items-center sm:justify-between">
+                              <div className="flex min-w-0 items-center gap-3">
+                                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white text-[#284615]">
+                                  <CheckCircle2 size={20} />
+                                </div>
+
+                                <div className="min-w-0">
+                                  <p className="truncate text-sm font-semibold text-[#283323]">
+                                    {item.imageName || "Waste image uploaded"}
+                                  </p>
+
+                                  <p className="mt-1 text-xs text-[#68745D]">
+                                    Image uploaded successfully
+                                  </p>
+                                </div>
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={() => removeImage(category._id)}
+                                className="inline-flex items-center justify-center gap-2 rounded-lg border border-[#D8DACE] bg-white px-3 py-2 text-xs font-semibold text-[#68745D] hover:text-[#B45309]"
+                              >
+                                <X size={14} />
+                                Remove image
+                              </button>
+                            </div>
+                          ) : (
+                            <label className="mt-2 flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-[#C8D0BE] bg-[#F8F9F5] px-4 py-6 text-center transition hover:border-[#829174] hover:bg-[#F1F4EC]">
+                              {item.uploading ? (
+                                <>
+                                  <Loader2
+                                    size={24}
+                                    className="animate-spin text-[#556D3B]"
+                                  />
+
+                                  <span className="mt-2 text-xs font-semibold text-[#556349]">
+                                    Uploading image...
+                                  </span>
+                                </>
+                              ) : (
+                                <>
+                                  <ImagePlus
+                                    size={25}
+                                    className="text-[#68745D]"
+                                  />
+
+                                  <span className="mt-2 text-xs font-semibold text-[#556349]">
+                                    Choose image from your device
+                                  </span>
+
+                                  <span className="mt-1 text-[11px] text-[#85897D]">
+                                    JPG, PNG, WebP or AVIF · Maximum 5 MB
+                                  </span>
+                                </>
+                              )}
+
+                              <input
+                                type="file"
+                                accept="image/jpeg,image/png,image/webp,image/avif"
+                                disabled={item.uploading}
+                                onChange={(event) =>
+                                  void handleImageUpload(
+                                    category._id,
+                                    event
+                                  )
+                                }
+                                className="hidden"
+                              />
+                            </label>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="mt-6 rounded-xl bg-[#EFF2E9] p-4">
+                <div className="flex justify-between gap-3 text-sm">
+                  <span className="text-[#68745D]">
+                    Total estimated weight
+                  </span>
+
+                  <span className="font-bold text-[#284615]">
+                    {totalWeight.toFixed(2)} kg
+                  </span>
+                </div>
+
+                <div className="mt-3 flex justify-between gap-3 text-sm">
+                  <span className="text-[#68745D]">
+                    Total estimated fee
+                  </span>
+
+                  <span className="font-bold text-[#284615]">
+                    {formatMoney(estimatedFee)}
+                  </span>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* STEP 3: Pickup address */}
+          {step === 3 && (
+            <section className="rounded-2xl border border-[#E4E3DA] bg-white p-5 shadow-[0_4px_20px_rgba(40,70,21,0.035)] sm:p-7">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E9EDE2] text-[#284615]">
+                  <MapPin size={19} />
+                </div>
+
+                <div>
+                  <h2 className="font-heading text-lg font-bold text-[#1B1C19]">
+                    Pickup Address
+                  </h2>
+
+                  <p className="mt-1 text-xs text-[#85897D]">
+                    Where should our collection team visit?
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-7 grid grid-cols-1 gap-6 sm:grid-cols-2">
+                <div className="sm:col-span-2">
+                  <label htmlFor="street" className={labelClass}>
+                    Street Address *
+                  </label>
 
                   <input
-                    id="weight"
-                    type="number"
-                    min="0.01"
-                    step="0.01"
-                    placeholder="e.g. 5"
-                    value={formData.estimatedWeightKg}
+                    id="street"
+                    type="text"
+                    maxLength={200}
+                    placeholder="House number, road, or street name"
+                    value={pickupData.street}
                     onChange={(event) =>
-                      updateField("estimatedWeightKg", event.target.value)
+                      updatePickupField("street", event.target.value)
                     }
-                    required
-                    className={`${inputClass} pl-11`}
+                    className={inputClass}
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label htmlFor="area" className={labelClass}>
+                    Service Area / Locality *
+                  </label>
+
+                  <select
+                    id="area"
+                    value={
+                      serviceAreas.find(
+                        (area) => area.name === pickupData.area
+                      )?._id || ""
+                    }
+                    onChange={(event) =>
+                      handleAreaChange(event.target.value)
+                    }
+                    disabled={areasLoading}
+                    className={inputClass}
+                  >
+                    <option value="">
+                      {areasLoading
+                        ? "Loading service areas..."
+                        : "Select an available service area"}
+                    </option>
+
+                    {serviceAreas.map((area) => (
+                      <option key={area._id} value={area._id}>
+                        {area.name} — {area.city}, {area.district}
+                      </option>
+                    ))}
+                  </select>
+
+                  {!areasLoading && serviceAreas.length === 0 && (
+                    <p className="mt-2 text-xs text-[#B45309]">
+                      No active service areas are available. Please
+                      contact EcoCycle support.
+                    </p>
+                  )}
+
+                  {pickupData.area && (
+                    <p className="mt-2 text-xs text-[#68745D]">
+                      Selected area: {pickupData.area}
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label htmlFor="city" className={labelClass}>
+                    City *
+                  </label>
+
+                  <input
+                    id="city"
+                    type="text"
+                    value={pickupData.city}
+                    readOnly
+                    placeholder="Select a service area first"
+                    className={`${inputClass} bg-[#F5F5F0]`}
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="postalCode" className={labelClass}>
+                    Postal Code (Optional)
+                  </label>
+
+                  <input
+                    id="postalCode"
+                    type="text"
+                    maxLength={20}
+                    placeholder="Enter postal code"
+                    value={pickupData.postalCode}
+                    onChange={(event) =>
+                      updatePickupField("postalCode", event.target.value)
+                    }
+                    className={inputClass}
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label
+                    htmlFor="additionalDetails"
+                    className={labelClass}
+                  >
+                    Additional Address Details (Optional)
+                  </label>
+
+                  <textarea
+                    id="additionalDetails"
+                    rows={3}
+                    maxLength={500}
+                    placeholder="Landmark, floor number, gate instructions, etc."
+                    value={pickupData.additionalDetails}
+                    onChange={(event) =>
+                      updatePickupField(
+                        "additionalDetails",
+                        event.target.value
+                      )
+                    }
+                    className={inputClass}
+                  />
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* STEP 4: Schedule */}
+          {step === 4 && (
+            <section className="rounded-2xl border border-[#E4E3DA] bg-white p-5 shadow-[0_4px_20px_rgba(40,70,21,0.035)] sm:p-7">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E9EDE2] text-[#284615]">
+                  <CalendarDays size={19} />
+                </div>
+
+                <div>
+                  <h2 className="font-heading text-lg font-bold text-[#1B1C19]">
+                    Pickup Schedule
+                  </h2>
+
+                  <p className="mt-1 text-xs text-[#85897D]">
+                    Choose your preferred collection date and time.
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-7 grid grid-cols-1 gap-6 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="preferredDate" className={labelClass}>
+                    Preferred Date *
+                  </label>
+
+                  <input
+                    id="preferredDate"
+                    type="date"
+                    min={minimumDate}
+                    value={pickupData.preferredDate}
+                    onChange={(event) =>
+                      updatePickupField(
+                        "preferredDate",
+                        event.target.value
+                      )
+                    }
+                    className={inputClass}
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="preferredTimeSlot"
+                    className={labelClass}
+                  >
+                    Preferred Time *
+                  </label>
+
+                  <select
+                    id="preferredTimeSlot"
+                    value={pickupData.preferredTimeSlot}
+                    onChange={(event) =>
+                      updatePickupField(
+                        "preferredTimeSlot",
+                        event.target.value
+                      )
+                    }
+                    className={inputClass}
+                  >
+                    <option value="">Select a time slot</option>
+
+                    {timeSlots.map((slot) => (
+                      <option key={slot} value={slot}>
+                        {slot}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label htmlFor="instructions" className={labelClass}>
+                    Collection Instructions (Optional)
+                  </label>
+
+                  <textarea
+                    id="instructions"
+                    rows={4}
+                    maxLength={1000}
+                    placeholder="Any additional instructions for the collection team..."
+                    value={pickupData.instructions}
+                    onChange={(event) =>
+                      updatePickupField(
+                        "instructions",
+                        event.target.value
+                      )
+                    }
+                    className={inputClass}
                   />
                 </div>
               </div>
 
-              {/* Estimated fee */}
-              <div>
-                <label className={labelClass}>
-                  Estimated Collection Fee
-                </label>
+              <div className="mt-6 flex items-start gap-3 rounded-xl bg-[#F7F7F2] p-4">
+                <Clock3
+                  size={17}
+                  className="mt-0.5 shrink-0 text-[#68745D]"
+                />
 
-                <div className="mt-2 flex min-h-[48px] items-center justify-between rounded-xl border border-[#DCE2D5] bg-[#F3F5EF] px-4">
-                  <span className="text-xs text-[#74796D]">
-                    Estimated total
-                  </span>
+                <p className="text-xs leading-6 text-[#74796D]">
+                  Your selected date and time are preferences. The
+                  collection team will review your request and confirm
+                  the final pickup arrangements.
+                </p>
+              </div>
+            </section>
+          )}
 
-                  <span className="font-mono text-lg font-bold text-[#284615]">
-                    {estimatedFee !== null
-                      ? `৳${estimatedFee.toLocaleString("en-BD", {
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2,
-                        })}`
-                      : "—"}
-                  </span>
+          {/* STEP 5: Review */}
+          {step === 5 && (
+            <section className="space-y-6">
+              <div className="rounded-2xl border border-[#E4E3DA] bg-white p-5 shadow-[0_4px_20px_rgba(40,70,21,0.035)] sm:p-7">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E9EDE2] text-[#284615]">
+                    <CheckCircle2 size={19} />
+                  </div>
+
+                  <div>
+                    <h2 className="font-heading text-lg font-bold text-[#1B1C19]">
+                      Review Your Request
+                    </h2>
+
+                    <p className="mt-1 text-xs text-[#85897D]">
+                      Check everything before submitting.
+                    </p>
+                  </div>
                 </div>
 
-                <p className="mt-2 text-[11px] text-[#85897D]">
-                  Final charges may change after actual weight verification.
-                </p>
+                <div className="mt-6 space-y-4">
+                  {selectedCategories.map(({ item, category }) => {
+                    const weight = Number(item.estimatedWeightKg);
+                    const rate = category.pricePerKg ?? 0;
+
+                    return (
+                      <div
+                        key={category._id}
+                        className="rounded-xl border border-[#E4E3DA] p-4"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <h3 className="text-sm font-bold text-[#283323]">
+                            {category.name}
+                          </h3>
+
+                          <span className="text-sm font-bold text-[#284615]">
+                            {formatMoney(weight * rate)}
+                          </span>
+                        </div>
+
+                        <div className="mt-3 grid grid-cols-2 gap-3 text-xs">
+                          <div>
+                            <p className="text-[#85897D]">
+                              Estimated weight
+                            </p>
+
+                            <p className="mt-1 font-semibold text-[#283323]">
+                              {weight.toFixed(2)} kg
+                            </p>
+                          </div>
+
+                          <div>
+                            <p className="text-[#85897D]">
+                              Price per kg
+                            </p>
+
+                            <p className="mt-1 font-semibold text-[#283323]">
+                              {formatMoney(rate)}
+                            </p>
+                          </div>
+                        </div>
+
+                        {item.description && (
+                          <p className="mt-3 text-xs leading-5 text-[#74796D]">
+                            {item.description}
+                          </p>
+                        )}
+
+                        {item.imageUrl && (
+                          <p className="mt-2 flex items-center gap-2 text-xs font-medium text-[#556D3B]">
+                            <CheckCircle2 size={14} />
+                            Waste image attached
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="mt-5 rounded-xl bg-[#EFF2E9] p-5">
+                  <div className="flex justify-between gap-3 text-sm">
+                    <span className="text-[#68745D]">
+                      Total categories
+                    </span>
+
+                    <span className="font-bold text-[#283323]">
+                      {items.length}
+                    </span>
+                  </div>
+
+                  <div className="mt-3 flex justify-between gap-3 text-sm">
+                    <span className="text-[#68745D]">
+                      Total estimated weight
+                    </span>
+
+                    <span className="font-bold text-[#283323]">
+                      {totalWeight.toFixed(2)} kg
+                    </span>
+                  </div>
+
+                  <div className="mt-4 flex items-center justify-between gap-3 border-t border-[#D8E0D0] pt-4">
+                    <span className="text-sm font-bold text-[#284615]">
+                      Estimated Total Fee
+                    </span>
+
+                    <span className="font-mono text-xl font-bold text-[#284615]">
+                      {formatMoney(estimatedFee)}
+                    </span>
+                  </div>
+
+                  <p className="mt-2 text-[11px] leading-5 text-[#74796D]">
+                    The final fee will be calculated using the actual
+                    collected weight and saved category prices.
+                  </p>
+                </div>
               </div>
 
-              {/* Description */}
-              <div className="sm:col-span-2">
-                <label htmlFor="description" className={labelClass}>
-                  Additional Waste Description
-                </label>
-
-                <textarea
-                  id="description"
-                  rows={3}
-                  maxLength={1000}
-                  placeholder="Describe the waste materials or any special collection instructions..."
-                  value={formData.description}
-                  onChange={(event) =>
-                    updateField("description", event.target.value)
-                  }
-                  className={inputClass}
-                />
-              </div>
-
-              {/* Optional image URL */}
-              <div className="sm:col-span-2">
-                <label htmlFor="imageUrl" className={labelClass}>
-                  Waste Image URL (Optional)
-                </label>
-
-                <input
-                  id="imageUrl"
-                  type="url"
-                  placeholder="https://example.com/waste-image.jpg"
-                  value={formData.imageUrl}
-                  onChange={(event) =>
-                    updateField("imageUrl", event.target.value)
-                  }
-                  className={inputClass}
-                />
-
-                <p className="mt-2 text-xs text-[#85897D]">
-                  You can provide an existing image URL to help the
-                  collection team identify your waste.
-                </p>
-              </div>
-            </div>
-          </section>
-
-          {/* Pickup address */}
-          <section className="rounded-2xl border border-[#E4E3DA] bg-white p-5 shadow-[0_4px_20px_rgba(40,70,21,0.035)] sm:p-7">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E9EDE2] text-[#284615]">
-                <MapPin size={19} />
-              </div>
-
-              <div>
+              <div className="rounded-2xl border border-[#E4E3DA] bg-white p-5 sm:p-7">
                 <h2 className="font-heading text-lg font-bold text-[#1B1C19]">
                   Pickup Address
                 </h2>
 
-                <p className="mt-1 text-xs text-[#85897D]">
-                  Where should our collection team visit?
-                </p>
-              </div>
-            </div>
+                <div className="mt-4 space-y-2 text-sm text-[#68745D]">
+                  <p className="font-semibold text-[#283323]">
+                    {pickupData.street}
+                  </p>
 
-            <div className="mt-7 grid grid-cols-1 gap-6 sm:grid-cols-2">
+                  <p>
+                    {pickupData.area}, {pickupData.city}
+                  </p>
 
-              <div className="sm:col-span-2">
-                <label htmlFor="street" className={labelClass}>
-                  Street Address{" "}
-                  <span className="text-[#B45309]">*</span>
-                </label>
+                  {pickupData.postalCode && (
+                    <p>Postal Code: {pickupData.postalCode}</p>
+                  )}
 
-                <input
-                  id="street"
-                  type="text"
-                  maxLength={200}
-                  placeholder="House number, road, or street name"
-                  value={formData.street}
-                  onChange={(event) =>
-                    updateField("street", event.target.value)
-                  }
-                  required
-                  className={inputClass}
-                />
+                  {pickupData.additionalDetails && (
+                    <p>{pickupData.additionalDetails}</p>
+                  )}
+                </div>
               </div>
 
-              <div>
-                <label htmlFor="area" className={labelClass}>
-                  Area / Locality{" "}
-                  <span className="text-[#B45309]">*</span>
-                </label>
-
-                <input
-                  id="area"
-                  type="text"
-                  maxLength={100}
-                  placeholder="Enter your area"
-                  value={formData.area}
-                  onChange={(event) =>
-                    updateField("area", event.target.value)
-                  }
-                  required
-                  className={inputClass}
-                />
-              </div>
-
-              <div>
-                <label htmlFor="city" className={labelClass}>
-                  City <span className="text-[#B45309]">*</span>
-                </label>
-
-                <input
-                  id="city"
-                  type="text"
-                  maxLength={100}
-                  placeholder="Enter your city"
-                  value={formData.city}
-                  onChange={(event) =>
-                    updateField("city", event.target.value)
-                  }
-                  required
-                  className={inputClass}
-                />
-              </div>
-
-              <div className="sm:col-span-2">
-                <label htmlFor="postalCode" className={labelClass}>
-                  Postal Code (Optional)
-                </label>
-
-                <input
-                  id="postalCode"
-                  type="text"
-                  maxLength={20}
-                  placeholder="Enter postal code"
-                  value={formData.postalCode}
-                  onChange={(event) =>
-                    updateField("postalCode", event.target.value)
-                  }
-                  className={inputClass}
-                />
-              </div>
-
-              <div className="sm:col-span-2">
-                <label htmlFor="additionalDetails" className={labelClass}>
-                  Additional Address Details (Optional)
-                </label>
-
-                <textarea
-                  id="additionalDetails"
-                  rows={2}
-                  maxLength={500}
-                  placeholder="Landmark, floor number, gate instructions, etc."
-                  value={formData.additionalDetails}
-                  onChange={(event) =>
-                    updateField("additionalDetails", event.target.value)
-                  }
-                  className={inputClass}
-                />
-              </div>
-            </div>
-          </section>
-
-          {/* Pickup schedule */}
-          <section className="rounded-2xl border border-[#E4E3DA] bg-white p-5 shadow-[0_4px_20px_rgba(40,70,21,0.035)] sm:p-7">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E9EDE2] text-[#284615]">
-                <CalendarDays size={19} />
-              </div>
-
-              <div>
+              <div className="rounded-2xl border border-[#E4E3DA] bg-white p-5 sm:p-7">
                 <h2 className="font-heading text-lg font-bold text-[#1B1C19]">
-                  Pickup Schedule
+                  Preferred Schedule
                 </h2>
 
-                <p className="mt-1 text-xs text-[#85897D]">
-                  Choose your preferred collection date and time.
+                <div className="mt-4 grid gap-4 text-sm sm:grid-cols-2">
+                  <div>
+                    <p className="text-xs text-[#85897D]">
+                      Preferred date
+                    </p>
+
+                    <p className="mt-1 font-semibold text-[#283323]">
+                      {pickupData.preferredDate}
+                    </p>
+                  </div>
+
+                  <div>
+                    <p className="text-xs text-[#85897D]">
+                      Preferred time
+                    </p>
+
+                    <p className="mt-1 font-semibold text-[#283323]">
+                      {pickupData.preferredTimeSlot}
+                    </p>
+                  </div>
+                </div>
+
+                {pickupData.instructions && (
+                  <p className="mt-4 text-xs leading-6 text-[#74796D]">
+                    Instructions: {pickupData.instructions}
+                  </p>
+                )}
+              </div>
+
+              <div className="rounded-xl border border-[#DCE2D5] bg-[#EFF2E9] p-4">
+                <p className="text-xs leading-6 text-[#556349]">
+                  By submitting, you confirm that the information
+                  provided is accurate. Your request will be submitted
+                  with REQUESTED status and UNPAID payment status.
+                  Collection approval and operator assignment will be
+                  handled by the EcoCycle team.
                 </p>
               </div>
-            </div>
+            </section>
+          )}
 
-            <div className="mt-7 grid grid-cols-1 gap-6 sm:grid-cols-2">
-
-              <div>
-                <label htmlFor="preferredDate" className={labelClass}>
-                  Preferred Date{" "}
-                  <span className="text-[#B45309]">*</span>
-                </label>
-
-                <input
-                  id="preferredDate"
-                  type="date"
-                  min={minimumDate}
-                  value={formData.preferredDate}
-                  onChange={(event) =>
-                    updateField("preferredDate", event.target.value)
-                  }
-                  required
-                  className={inputClass}
-                />
-              </div>
-
-              <div>
-                <label htmlFor="preferredTimeSlot" className={labelClass}>
-                  Preferred Time{" "}
-                  <span className="text-[#B45309]">*</span>
-                </label>
-
-                <select
-                  id="preferredTimeSlot"
-                  value={formData.preferredTimeSlot}
-                  onChange={(event) =>
-                    updateField("preferredTimeSlot", event.target.value)
-                  }
-                  required
-                  className={inputClass}
+          {/* Navigation buttons */}
+          <div className="mt-7 flex flex-col-reverse gap-3 pb-8 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              {step > 1 && (
+                <button
+                  type="button"
+                  onClick={goBack}
+                  disabled={submitting}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#D8DACE] bg-white px-6 py-3 text-sm font-semibold text-[#556349] transition hover:bg-[#F5F4EF] disabled:opacity-50 sm:w-auto"
                 >
-                  <option value="">Select a time slot</option>
-
-                  {timeSlots.map((slot) => (
-                    <option key={slot} value={slot}>
-                      {slot}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="mt-5 flex items-start gap-3 rounded-xl bg-[#F7F7F2] p-4">
-              <Clock3
-                size={17}
-                className="mt-0.5 shrink-0 text-[#68745D]"
-              />
-
-              <p className="text-xs leading-6 text-[#74796D]">
-                Your selected schedule is a preferred time. The
-                collection team will review your request and confirm
-                the pickup arrangements.
-              </p>
-            </div>
-          </section>
-
-          {/* Submission summary */}
-          <section className="rounded-2xl border border-[#DCE2D5] bg-[#EFF2E9] p-5 sm:p-6">
-            <div className="flex items-center gap-3">
-              <CheckCircle2 size={21} className="text-[#284615]" />
-
-              <h2 className="font-heading text-lg font-bold text-[#284615]">
-                Request Summary
-              </h2>
-            </div>
-
-            <div className="mt-5 space-y-3 text-sm">
-              <div className="flex justify-between gap-4">
-                <span className="text-[#68745D]">Waste Category</span>
-
-                <span className="text-right font-semibold text-[#283323]">
-                  {selectedCategory?.name || "Not selected"}
-                </span>
-              </div>
-
-              <div className="flex justify-between gap-4">
-                <span className="text-[#68745D]">Estimated Weight</span>
-
-                <span className="font-semibold text-[#283323]">
-                  {formData.estimatedWeightKg
-                    ? `${formData.estimatedWeightKg} kg`
-                    : "—"}
-                </span>
-              </div>
-
-              <div className="flex justify-between gap-4">
-                <span className="text-[#68745D]">Estimated Fee</span>
-
-                <span className="font-bold text-[#284615]">
-                  {estimatedFee !== null
-                    ? `৳${estimatedFee.toFixed(2)}`
-                    : "—"}
-                </span>
-              </div>
-            </div>
-          </section>
-
-          {/* Buttons */}
-          <div className="flex flex-col-reverse gap-3 pb-8 sm:flex-row sm:justify-end">
-            <Link
-              href="/customer/dashboard"
-              className="inline-flex items-center justify-center rounded-xl border border-[#D8DACE] bg-white px-6 py-3 text-sm font-semibold text-[#556349] transition hover:bg-[#F5F4EF]"
-            >
-              Cancel
-            </Link>
-
-            <button
-              type="submit"
-              disabled={
-                submitting ||
-                categoriesLoading ||
-                categories.length === 0
-              }
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#284615] px-7 py-3 text-sm font-bold text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-[#3F5E2A] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"
-            >
-              {submitting ? (
-                <>
-                  <Loader2 size={17} className="animate-spin" />
-                  Submitting Request...
-                </>
-              ) : (
-                <>
-                  <Truck size={17} />
-                  Submit Pickup Request
-                </>
+                  <ArrowLeft size={16} />
+                  Previous
+                </button>
               )}
-            </button>
+            </div>
+
+            <div className="flex flex-col gap-3 sm:flex-row">
+              <Link
+                href="/customer/dashboard"
+                className="inline-flex items-center justify-center rounded-xl border border-[#D8DACE] bg-white px-6 py-3 text-sm font-semibold text-[#556349] transition hover:bg-[#F5F4EF]"
+              >
+                Cancel
+              </Link>
+
+              {step < 5 ? (
+                <button
+                  type="button"
+                  onClick={goNext}
+                  disabled={
+                    (step === 1 &&
+                      (categoriesLoading || categories.length === 0)) ||
+                    (step === 3 &&
+                      (areasLoading || serviceAreas.length === 0))
+                  }
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#284615] px-7 py-3 text-sm font-bold text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-[#3F5E2A] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  Continue
+                  <ArrowRight size={17} />
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#284615] px-7 py-3 text-sm font-bold text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-[#3F5E2A] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {submitting ? (
+                    <>
+                      <Loader2 size={17} className="animate-spin" />
+                      Submitting Request...
+                    </>
+                  ) : (
+                    <>
+                      <Upload size={17} />
+                      Submit Pickup Request
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
           </div>
         </form>
       </div>

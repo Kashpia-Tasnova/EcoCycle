@@ -1,18 +1,56 @@
 import { Router } from "express";
 
 import {
+  createCategory,
+  deleteCategory,
+  getAllCategories,
   getCategories,
   getCategoryById,
+  updateCategory,
 } from "../controllers/category.controller.js";
+
+import { createAuthMiddleware } from "../middleware/auth.middleware.js";
 
 const router = Router();
 
-// GET /api/categories
-// Retrieve all active categories
+const { requireAuth, requireRole } = createAuthMiddleware();
+
+// Public: retrieve active categories.
 router.get("/", getCategories);
 
-// GET /api/categories/:id
-// Retrieve one active category
+// Admin: retrieve all categories, including inactive ones.
+router.get(
+  "/admin/all",
+  requireAuth,
+  requireRole("admin"),
+  getAllCategories
+);
+
+// Admin: create a category.
+router.post(
+  "/",
+  requireAuth,
+  requireRole("admin"),
+  createCategory
+);
+
+// Admin: update a category.
+router.patch(
+  "/:id",
+  requireAuth,
+  requireRole("admin"),
+  updateCategory
+);
+
+// Admin: delete an unused category.
+router.delete(
+  "/:id",
+  requireAuth,
+  requireRole("admin"),
+  deleteCategory
+);
+
+// Public: retrieve one active category.
 router.get("/:id", getCategoryById);
 
 export default router;

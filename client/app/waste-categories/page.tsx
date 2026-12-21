@@ -17,7 +17,6 @@ import {
   Recycle,
   RefreshCw,
   Search,
-  Sparkles,
   X,
 } from "lucide-react";
 
@@ -56,13 +55,7 @@ export default function WasteCategoriesPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [currentPage, setCurrentPage] = useState(1);
-  const [selectedCategory, setSelectedCategory] = useState<string | null>(
-    null
-  );
-
-  // =====================================================
-  // FETCH CATEGORIES
-  // =====================================================
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
 
   const fetchCategories = useCallback(async () => {
     try {
@@ -107,10 +100,6 @@ export default function WasteCategoriesPage() {
     fetchCategories();
   }, [fetchCategories]);
 
-  // =====================================================
-  // SEARCH AND FILTER
-  // =====================================================
-
   const filteredCategories = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
 
@@ -136,19 +125,11 @@ export default function WasteCategoriesPage() {
     });
   }, [categories, searchQuery, categoryFilter]);
 
-  // Reset pagination when search or filter changes.
-
   useEffect(() => {
     setCurrentPage(1);
   }, [searchQuery, categoryFilter]);
 
-  // =====================================================
-  // PAGINATION
-  // =====================================================
-
-  const totalPages = Math.ceil(
-    filteredCategories.length / ITEMS_PER_PAGE
-  );
+  const totalPages = Math.ceil(filteredCategories.length / ITEMS_PER_PAGE);
 
   const paginatedCategories = useMemo(() => {
     const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
@@ -169,10 +150,6 @@ export default function WasteCategoriesPage() {
     filteredCategories.length
   );
 
-  // =====================================================
-  // CATEGORY DETAILS
-  // =====================================================
-
   const toggleDetails = (categoryId: string) => {
     setSelectedCategory((current) =>
       current === categoryId ? null : categoryId
@@ -187,20 +164,13 @@ export default function WasteCategoriesPage() {
 
   return (
     <main className="overflow-hidden bg-[#FAF9F4] text-[#1B1C19]">
-      {/* =====================================================
-          01. HERO
-      ===================================================== */}
-
+      {/* 01. HERO */}
       <section className="relative isolate overflow-hidden bg-[#284615] text-white">
         <div className="pointer-events-none absolute -left-32 -top-40 h-[440px] w-[440px] rounded-full border border-white/[0.07]" />
-
         <div className="pointer-events-none absolute -bottom-52 right-[20%] h-[400px] w-[400px] rounded-full bg-[#3F5E2A]/50 blur-3xl" />
-
         <div className="pointer-events-none absolute right-0 top-0 h-full w-[48%] bg-gradient-to-l from-[#3F5E2A]/25 to-transparent" />
 
         <div className="container-main relative grid min-h-[490px] items-center gap-5 py-10 sm:py-12 lg:min-h-[510px] lg:grid-cols-[1fr_0.9fr] lg:gap-8 lg:py-12">
-          {/* Hero content */}
-
           <motion.div
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
@@ -209,7 +179,6 @@ export default function WasteCategoriesPage() {
           >
             <div className="mb-5 flex items-center gap-3">
               <span className="h-px w-8 bg-[#D9E8C8]" />
-
               <span className="text-[10px] font-semibold uppercase tracking-[0.24em] text-[#D9E8C8] sm:text-[11px]">
                 Explore our materials
               </span>
@@ -247,7 +216,6 @@ export default function WasteCategoriesPage() {
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10 text-[#D9E8C8]">
                 <Recycle size={21} strokeWidth={1.5} />
               </div>
-
               <div>
                 <p className="text-sm font-semibold text-white">
                   Sort. Collect. Recover.
@@ -259,8 +227,6 @@ export default function WasteCategoriesPage() {
             </div>
           </motion.div>
 
-          {/* Hero illustration */}
-
           <motion.div
             initial={{ opacity: 0, x: 25 }}
             animate={{ opacity: 1, x: 0 }}
@@ -269,7 +235,6 @@ export default function WasteCategoriesPage() {
           >
             <div className="relative mx-auto aspect-[1.12/1] w-full">
               <div className="absolute left-[12%] top-[5%] h-[76%] w-[76%] rounded-full border border-white/10" />
-
               <div className="absolute left-[20%] top-[13%] h-[60%] w-[60%] rounded-full border border-dashed border-white/15" />
 
               <motion.div
@@ -281,8 +246,6 @@ export default function WasteCategoriesPage() {
                 }}
                 className="absolute left-[15%] top-[13%] h-[63%] w-[68%] rounded-[45%_55%_55%_45%/45%_45%_55%_55%] bg-[#D9E8C8]"
               />
-
-              {/* Material panel */}
 
               <motion.div
                 animate={{ rotate: [5, 7, 5], y: [0, 4, 0] }}
@@ -325,24 +288,18 @@ export default function WasteCategoriesPage() {
                 </div>
               </motion.div>
 
-              {/* Main sorting container */}
-
               <div className="absolute bottom-[9%] left-[8%] z-10 h-[54%] w-[64%] overflow-hidden rounded-[27px] bg-[#FAF9F4] shadow-2xl shadow-black/20">
                 <div className="absolute inset-x-0 top-0 h-3 bg-[#B45309]" />
-
                 <div className="flex h-full flex-col items-center justify-center px-5 pb-3 pt-6">
                   <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#E0E4D6] text-[#284615]">
                     <Recycle size={34} strokeWidth={1.4} />
                   </div>
-
                   <p className="font-heading text-xl font-semibold tracking-tight text-[#284615]">
                     Reuse more.
                   </p>
-
                   <p className="mt-1 text-[10px] font-medium uppercase tracking-[0.18em] text-[#74796D]">
                     Waste to worth
                   </p>
-
                   <div className="mt-5 flex w-full justify-center gap-2">
                     <span className="h-1.5 w-8 rounded-full bg-[#284615]" />
                     <span className="h-1.5 w-8 rounded-full bg-[#B45309]" />
@@ -350,8 +307,6 @@ export default function WasteCategoriesPage() {
                   </div>
                 </div>
               </div>
-
-              {/* Floating leaf */}
 
               <motion.div
                 animate={{ y: [0, -7, 0], rotate: [0, 5, 0] }}
@@ -381,8 +336,6 @@ export default function WasteCategoriesPage() {
                 </svg>
               </motion.div>
 
-              {/* Floating material icon */}
-
               <motion.div
                 animate={{ y: [0, 6, 0], rotate: [0, -5, 0] }}
                 transition={{
@@ -403,10 +356,7 @@ export default function WasteCategoriesPage() {
         </div>
       </section>
 
-      {/* =====================================================
-          02. CATEGORY INTRODUCTION
-      ===================================================== */}
-
+      {/* 02. CATEGORY INTRODUCTION */}
       <section className="relative py-14 md:py-[76px]">
         <div className="container-main">
           <div className="grid gap-8 md:grid-cols-[1fr_0.85fr] md:items-center">
@@ -449,7 +399,6 @@ export default function WasteCategoriesPage() {
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#E0E4D6] text-[#284615]">
                   <CheckCircle2 size={18} />
                 </div>
-
                 <span className="text-xs font-medium text-[#556349]">
                   Clear material and rate information
                 </span>
@@ -459,17 +408,12 @@ export default function WasteCategoriesPage() {
         </div>
       </section>
 
-      {/* =====================================================
-          03. CATEGORY COLLECTION
-      ===================================================== */}
-
+      {/* 03. CATEGORY COLLECTION */}
       <section
         id="browse-categories"
         className="scroll-mt-20 bg-[#F0F0E9] py-14 md:py-[76px]"
       >
         <div className="container-main">
-          {/* Heading */}
-
           <div className="mb-9 flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
             <div className="max-w-2xl">
               <div className="mb-3 flex items-center gap-3">
@@ -495,7 +439,6 @@ export default function WasteCategoriesPage() {
                 <span className="font-mono text-3xl font-semibold tracking-tight text-[#284615]">
                   {categories.length.toString().padStart(2, "0")}
                 </span>
-
                 <div>
                   <p className="text-xs font-semibold text-[#284615]">
                     Available
@@ -508,20 +451,14 @@ export default function WasteCategoriesPage() {
             )}
           </div>
 
-          {/* =====================================================
-              SEARCH AND FILTER TOOLBAR
-          ===================================================== */}
-
+          {/* Search and filters */}
           <div className="mb-8 rounded-2xl border border-[#D8DACE] bg-[#FAF9F4] p-4 sm:p-5">
             <div className="grid gap-4 lg:grid-cols-[1fr_auto] lg:items-center">
-              {/* Search field */}
-
               <div className="relative">
                 <Search
                   size={19}
                   className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#556349]"
                 />
-
                 <input
                   type="search"
                   value={searchQuery}
@@ -543,8 +480,6 @@ export default function WasteCategoriesPage() {
                 )}
               </div>
 
-              {/* Filter */}
-
               <div className="flex items-center gap-3">
                 <div className="flex h-[52px] shrink-0 items-center gap-2 text-[#556349]">
                   <Layers3 size={17} />
@@ -563,8 +498,6 @@ export default function WasteCategoriesPage() {
                 </select>
               </div>
             </div>
-
-            {/* Results information */}
 
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#E3E3DE] pt-4">
               <p className="text-xs text-[#74796D]">
@@ -592,10 +525,7 @@ export default function WasteCategoriesPage() {
             </div>
           </div>
 
-          {/* =====================================================
-              LOADING STATE
-          ===================================================== */}
-
+          {/* Loading state */}
           {loading && (
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {[1, 2, 3, 4, 5, 6].map((item) => (
@@ -613,22 +543,16 @@ export default function WasteCategoriesPage() {
             </div>
           )}
 
-          {/* =====================================================
-              ERROR STATE
-          ===================================================== */}
-
+          {/* Error state */}
           {!loading && error && (
             <div className="rounded-xl border border-[#D8DACE] bg-[#FAF9F4] px-6 py-14 text-center">
               <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#F2DFC5] text-[#92400E]">
                 <AlertCircle size={27} />
               </div>
-
               <h3 className="mt-5 font-heading text-xl font-semibold">
                 Categories could not be loaded.
               </h3>
-
               <p className="mt-2 text-sm text-[#74796D]">{error}</p>
-
               <button
                 type="button"
                 onClick={fetchCategories}
@@ -640,22 +564,16 @@ export default function WasteCategoriesPage() {
             </div>
           )}
 
-          {/* =====================================================
-              EMPTY STATE
-          ===================================================== */}
-
+          {/* Empty state */}
           {!loading && !error && categories.length === 0 && (
             <div className="relative overflow-hidden rounded-xl border border-dashed border-[#AEB6A3] bg-[#FAF9F4] px-5 py-16 text-center">
               <div className="pointer-events-none absolute -right-10 -top-14 h-44 w-44 rounded-full border border-[#E0E4D6]" />
-
               <div className="relative mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-[#E0E4D6] text-[#284615]">
                 <PackageOpen size={30} strokeWidth={1.5} />
               </div>
-
               <h3 className="relative mt-5 font-heading text-xl font-semibold">
                 No active categories yet
               </h3>
-
               <p className="relative mx-auto mt-2 max-w-md text-sm leading-7 text-[#74796D]">
                 There are currently no active waste categories.
                 New categories will appear here when the EcoCycle
@@ -664,10 +582,7 @@ export default function WasteCategoriesPage() {
             </div>
           )}
 
-          {/* =====================================================
-              NO SEARCH RESULTS
-          ===================================================== */}
-
+          {/* No search results */}
           {!loading &&
             !error &&
             categories.length > 0 &&
@@ -676,15 +591,12 @@ export default function WasteCategoriesPage() {
                 <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#E0E4D6] text-[#556349]">
                   <Search size={25} />
                 </div>
-
                 <h3 className="mt-4 font-heading text-xl font-semibold">
                   No matching materials
                 </h3>
-
                 <p className="mt-2 text-sm text-[#74796D]">
                   Try another category name or accepted material.
                 </p>
-
                 <button
                   type="button"
                   onClick={clearFilters}
@@ -695,10 +607,7 @@ export default function WasteCategoriesPage() {
               </div>
             )}
 
-          {/* =====================================================
-              CATEGORY CARDS
-          ===================================================== */}
-
+          {/* Category cards */}
           {!loading && !error && paginatedCategories.length > 0 && (
             <motion.div
               key={`${currentPage}-${searchQuery}-${categoryFilter}`}
@@ -716,8 +625,6 @@ export default function WasteCategoriesPage() {
                     variants={reveal}
                     className="group overflow-hidden rounded-xl border border-[#D8DACE] bg-[#FAF9F4] transition-all duration-300 hover:-translate-y-1 hover:border-[#9AA58D] hover:shadow-[0_16px_38px_rgba(40,70,21,0.08)]"
                   >
-                    {/* Image */}
-
                     <div className="relative h-[215px] overflow-hidden bg-[#E9E8E3]">
                       {category.image ? (
                         // eslint-disable-next-line @next/next/no-img-element
@@ -749,8 +656,6 @@ export default function WasteCategoriesPage() {
                       </div>
                     </div>
 
-                    {/* Card content */}
-
                     <div className="p-5">
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
@@ -762,7 +667,7 @@ export default function WasteCategoriesPage() {
                         {typeof category.pricePerKg === "number" && (
                           <div className="shrink-0 rounded-lg bg-[#E0E4D6] px-3 py-2 text-right">
                             <p className="font-mono text-sm font-semibold text-[#284615]">
-                              {category.pricePerKg.toLocaleString()}
+                              ${category.pricePerKg.toLocaleString()}
                             </p>
                             <p className="mt-0.5 text-[9px] font-medium uppercase tracking-wider text-[#556349]">
                               Per kg
@@ -776,14 +681,11 @@ export default function WasteCategoriesPage() {
                           "Explore the accepted materials in this category."}
                       </p>
 
-                      {/* Accepted materials */}
-
                       <div className="mt-5 border-t border-[#E3E3DE] pt-4">
                         <div className="mb-3 flex items-center justify-between">
                           <p className="text-[9px] font-bold uppercase tracking-[0.16em] text-[#556349]">
                             Accepted materials
                           </p>
-
                           <span className="font-mono text-[10px] text-[#74796D]">
                             {(category.acceptedWaste || [])
                               .length.toString()
@@ -801,7 +703,6 @@ export default function WasteCategoriesPage() {
                                 {waste}
                               </span>
                             ))}
-
                             {category.acceptedWaste.length > 3 && (
                               <span className="rounded-md bg-[#E0E4D6] px-2.5 py-1.5 text-[10px] font-semibold text-[#284615]">
                                 +{category.acceptedWaste.length - 3} more
@@ -815,8 +716,7 @@ export default function WasteCategoriesPage() {
                         )}
                       </div>
 
-                      {/* Expand details */}
-
+                      {/* Details toggle */}
                       <button
                         type="button"
                         onClick={() => toggleDetails(category._id)}
@@ -835,8 +735,7 @@ export default function WasteCategoriesPage() {
                         </motion.span>
                       </button>
 
-                      {/* Expandable information */}
-
+                      {/* Expanded details */}
                       <AnimatePresence initial={false}>
                         {isSelected && (
                           <motion.div
@@ -846,7 +745,7 @@ export default function WasteCategoriesPage() {
                             transition={{ duration: 0.25 }}
                             className="overflow-hidden"
                           >
-                            <div className="border-t border-[#E3E3DE] pt-4">
+                            <div className="border-t border-[#E3E3DE] pt-6">
                               <p className="text-[9px] font-bold uppercase tracking-[0.16em] text-[#556349]">
                                 About this category
                               </p>
@@ -888,10 +787,9 @@ export default function WasteCategoriesPage() {
                                       Listed collection rate
                                     </p>
                                     <p className="mt-1 font-mono text-lg font-semibold text-[#284615]">
-                                      {category.pricePerKg.toLocaleString()}
+                                      ${category.pricePerKg.toLocaleString()}
                                     </p>
                                   </div>
-
                                   <span className="text-[10px] font-medium text-[#556349]">
                                     Per kilogram
                                   </span>
@@ -908,10 +806,7 @@ export default function WasteCategoriesPage() {
             </motion.div>
           )}
 
-          {/* =====================================================
-              PAGINATION
-          ===================================================== */}
-
+          {/* Pagination */}
           {!loading && !error && filteredCategories.length > 0 && (
             <div className="mt-10 flex flex-col gap-4 border-t border-[#D8DACE] pt-6 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-xs text-[#74796D]">
@@ -940,29 +835,30 @@ export default function WasteCategoriesPage() {
                     <ChevronLeft size={18} />
                   </button>
 
-                  {Array.from({ length: totalPages }, (_, index) => index + 1).map(
-                    (page) => (
-                      <button
-                        key={page}
-                        type="button"
-                        onClick={() => {
-                          setCurrentPage(page);
-                          setSelectedCategory(null);
-                        }}
-                        aria-label={`Go to page ${page}`}
-                        aria-current={
-                          currentPage === page ? "page" : undefined
-                        }
-                        className={`h-10 min-w-10 rounded-lg px-3 text-xs font-semibold transition ${
-                          currentPage === page
-                            ? "bg-[#284615] text-white"
-                            : "border border-[#C3C8BA] bg-[#FAF9F4] text-[#556349] hover:border-[#556349] hover:bg-[#E0E4D6]"
-                        }`}
-                      >
-                        {page}
-                      </button>
-                    )
-                  )}
+                  {Array.from(
+                    { length: totalPages },
+                    (_, index) => index + 1
+                  ).map((page) => (
+                    <button
+                      key={page}
+                      type="button"
+                      onClick={() => {
+                        setCurrentPage(page);
+                        setSelectedCategory(null);
+                      }}
+                      aria-label={`Go to page ${page}`}
+                      aria-current={
+                        currentPage === page ? "page" : undefined
+                      }
+                      className={`h-10 min-w-10 rounded-lg px-3 text-xs font-semibold transition ${
+                        currentPage === page
+                          ? "bg-[#284615] text-white"
+                          : "border border-[#C3C8BA] bg-[#FAF9F4] text-[#556349] hover:border-[#556349] hover:bg-[#E0E4D6]"
+                      }`}
+                    >
+                      {page}
+                    </button>
+                  ))}
 
                   <button
                     type="button"
@@ -984,13 +880,9 @@ export default function WasteCategoriesPage() {
         </div>
       </section>
 
-      {/* =====================================================
-          04. FINAL CTA
-      ===================================================== */}
-
+      {/* 04. FINAL CTA */}
       <section className="relative isolate overflow-hidden bg-[#284615] py-14 text-white md:py-[72px]">
         <div className="pointer-events-none absolute -right-28 -top-40 h-[350px] w-[350px] rounded-full border border-white/[0.08]" />
-
         <div className="pointer-events-none absolute -bottom-44 left-[22%] h-[350px] w-[350px] rounded-full bg-[#3F5E2A]/50 blur-3xl" />
 
         <div className="container-main relative">
@@ -1028,7 +920,6 @@ export default function WasteCategoriesPage() {
               <Recycle size={16} className="text-[#D9E8C8]" />
               <span>Make every material count.</span>
             </div>
-
             <span className="text-[10px] font-medium uppercase tracking-[0.16em] text-white/40">
               EcoCycle · Waste Categories
             </span>

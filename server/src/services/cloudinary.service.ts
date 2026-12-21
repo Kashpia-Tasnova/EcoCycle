@@ -1,4 +1,3 @@
-
 import { Readable } from "node:stream";
 import type { UploadApiResponse } from "cloudinary";
 import cloudinary from "../config/cloudinary.js";
@@ -8,13 +7,14 @@ interface CloudinaryUploadResult {
   publicId: string;
 }
 
-export const uploadProfileImageToCloudinary = (
-  fileBuffer: Buffer
+const uploadImageToCloudinary = (
+  fileBuffer: Buffer,
+  folder: string
 ): Promise<CloudinaryUploadResult> => {
   return new Promise((resolve, reject) => {
     const uploadStream = cloudinary.uploader.upload_stream(
       {
-        folder: "ecocycle/profile-images",
+        folder,
         resource_type: "image",
       },
       (error, result?: UploadApiResponse) => {
@@ -37,4 +37,31 @@ export const uploadProfileImageToCloudinary = (
 
     Readable.from(fileBuffer).pipe(uploadStream);
   });
+};
+
+export const uploadProfileImageToCloudinary = (
+  fileBuffer: Buffer
+): Promise<CloudinaryUploadResult> => {
+  return uploadImageToCloudinary(
+    fileBuffer,
+    "ecocycle/profile-images"
+  );
+};
+
+export const uploadWasteImageToCloudinary = (
+  fileBuffer: Buffer
+): Promise<CloudinaryUploadResult> => {
+  return uploadImageToCloudinary(
+    fileBuffer,
+    "ecocycle/waste-images"
+  );
+};
+
+export const uploadCategoryImageToCloudinary = (
+  fileBuffer: Buffer
+): Promise<CloudinaryUploadResult> => {
+  return uploadImageToCloudinary(
+    fileBuffer,
+    "ecocycle/category-images"
+  );
 };
