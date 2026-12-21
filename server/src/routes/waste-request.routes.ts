@@ -1,4 +1,3 @@
-
 import { Router } from "express";
 
 import {
@@ -13,7 +12,7 @@ const router = Router();
 
 const { requireAuth, requireRole } = createAuthMiddleware();
 
-router.use(requireAuth, requireRole("CUSTOMER"));
+router.use(requireAuth, requireRole("customer"));
 
 // POST /api/waste-requests
 router.post("/", createWasteRequest);
