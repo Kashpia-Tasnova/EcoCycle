@@ -14,23 +14,22 @@ import {
   CheckCircle2,
   ChevronDown,
   Clock3,
-  ClipboardList,
+  FileText,
+  Image as ImageIcon,
   Leaf,
   LogOut,
+  Mail,
   MapPin,
   Menu,
   PackageCheck,
   Phone,
-  Mail,
+  RefreshCw,
   Recycle,
   Truck,
   UserRound,
   Weight,
   X,
-  RefreshCw,
   AlertCircle,
-  FileText,
-  Image as ImageIcon,
 } from "lucide-react";
 import toast from "react-hot-toast";
 
@@ -113,9 +112,6 @@ interface AssignedRequest {
   collectionNotes?: string;
   collectionProofImageUrl?: string;
 
-  recyclingCenterId?: string;
-  recyclingNotes?: string;
-
   createdAt?: string | Date;
   updatedAt?: string | Date;
 }
@@ -126,31 +122,9 @@ interface RequestResponse {
   data: AssignedRequest;
 }
 
-interface RecyclingCenter {
-  _id: string;
-  name: string;
-  address: string;
-  city: string;
-  district: string;
-  acceptedMaterials?: string[];
-  isActive: boolean;
-}
-
-interface RecyclingCentersResponse {
-  success: boolean;
-  message?: string;
-  data: RecyclingCenter[];
-}
-
 interface WeightEntry {
   categoryId: string;
   actualWeightKg: string;
-}
-
-interface RecyclingWeightEntry {
-  categoryId: string;
-  recyclableWeightKg: string;
-  nonRecyclableWeightKg: string;
 }
 
 const navigationItems = [
@@ -319,7 +293,6 @@ export default function OperatorRequestDetailsPage() {
 
   const [submittingSchedule, setSubmittingSchedule] = useState(false);
   const [submittingCollection, setSubmittingCollection] = useState(false);
-  const [submittingRecycling, setSubmittingRecycling] = useState(false);
 
   const [scheduledDate, setScheduledDate] = useState("");
   const [scheduledTimeSlot, setScheduledTimeSlot] = useState("");
@@ -328,17 +301,6 @@ export default function OperatorRequestDetailsPage() {
   const [legacyActualWeight, setLegacyActualWeight] = useState("");
   const [collectionNotes, setCollectionNotes] = useState("");
   const [proofImageUrl, setProofImageUrl] = useState("");
-
-  const [recyclingCenters, setRecyclingCenters] = useState<RecyclingCenter[]>(
-    []
-  );
-  const [loadingRecyclingCenters, setLoadingRecyclingCenters] = useState(false);
-  const [recyclingCenterError, setRecyclingCenterError] = useState("");
-  const [selectedRecyclingCenter, setSelectedRecyclingCenter] = useState("");
-  const [recyclingEntries, setRecyclingEntries] = useState<
-    RecyclingWeightEntry[]
-  >([]);
-  const [recyclingNotes, setRecyclingNotes] = useState("");
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
@@ -365,7 +327,8 @@ export default function OperatorRequestDetailsPage() {
 
       if (!profileResult.success || !profileResult.data) {
         throw new Error(
-          profileResult.message || "Unable to retrieve your account information."
+          profileResult.message ||
+            "Unable to retrieve your account information."
         );
       }
 
@@ -441,20 +404,6 @@ export default function OperatorRequestDetailsPage() {
                 : "",
           }))
         );
-
-        setRecyclingEntries(
-          result.data.items.map((item) => ({
-            categoryId: item.categoryId || "",
-            recyclableWeightKg:
-              typeof item.recyclableWeightKg === "number"
-                ? String(item.recyclableWeightKg)
-                : "",
-            nonRecyclableWeightKg:
-              typeof item.nonRecyclableWeightKg === "number"
-                ? String(item.nonRecyclableWeightKg)
-                : "",
-          }))
-        );
       } else {
         setLegacyActualWeight(
           typeof result.data.actualWeightKg === "number"
@@ -462,9 +411,6 @@ export default function OperatorRequestDetailsPage() {
             : ""
         );
       }
-
-      setSelectedRecyclingCenter(result.data.recyclingCenterId || "");
-      setRecyclingNotes(result.data.recyclingNotes || "");
     } catch (err) {
       console.error("Operator request details error:", err);
 
@@ -482,46 +428,6 @@ export default function OperatorRequestDetailsPage() {
     void loadRequest();
   }, [loadRequest]);
 
-  const loadRecyclingCenters = useCallback(async () => {
-    try {
-      setLoadingRecyclingCenters(true);
-      setRecyclingCenterError("");
-
-      const response = await authenticatedFetch(
-        "/api/recycling-centers/active"
-      );
-
-      const result: RecyclingCentersResponse = await response.json();
-
-      if (!response.ok || !result.success) {
-        throw new Error(
-          result.message || "Unable to load active recycling centers."
-        );
-      }
-
-      setRecyclingCenters(Array.isArray(result.data) ? result.data : []);
-    } catch (err) {
-      console.error("Load recycling centers error:", err);
-
-      setRecyclingCenterError(
-        err instanceof Error
-          ? err.message
-          : "Unable to load active recycling centers."
-      );
-    } finally {
-      setLoadingRecyclingCenters(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (
-      request?.status === "PAID" &&
-      request.paymentStatus === "PAID"
-    ) {
-      void loadRecyclingCenters();
-    }
-  }, [request?.status, request?.paymentStatus, loadRecyclingCenters]);
-
   const handleLogout = async () => {
     try {
       await authClient.signOut();
@@ -536,9 +442,6 @@ export default function OperatorRequestDetailsPage() {
     request?.status === "APPROVED" || request?.status === "SCHEDULED";
 
   const isCollectable = request?.status === "SCHEDULED";
-
-  const isRecyclingEligible =
-    request?.status === "PAID" && request.paymentStatus === "PAID";
 
   const estimatedWeight = useMemo(() => {
     if (!request) return 0;
@@ -575,20 +478,6 @@ export default function OperatorRequestDetailsPage() {
       current.map((entry) =>
         entry.categoryId === categoryId
           ? { ...entry, actualWeightKg: value }
-          : entry
-      )
-    );
-  };
-
-  const updateRecyclingEntry = (
-    categoryId: string,
-    field: "recyclableWeightKg" | "nonRecyclableWeightKg",
-    value: string
-  ) => {
-    setRecyclingEntries((current) =>
-      current.map((entry) =>
-        entry.categoryId === categoryId
-          ? { ...entry, [field]: value }
           : entry
       )
     );
@@ -755,152 +644,6 @@ export default function OperatorRequestDetailsPage() {
       setSubmittingCollection(false);
     }
   };
-
-  const handleRecycling = async (
-    event: React.FormEvent<HTMLFormElement>
-  ) => {
-    event.preventDefault();
-
-    if (!request) return;
-
-    if (!isRecyclingEligible) {
-      toast.error("Only paid requests can be processed for recycling.");
-      return;
-    }
-
-    if (!request.items?.length) {
-      toast.error(
-        "Recycling processing requires category-wise request items."
-      );
-      return;
-    }
-
-    if (!selectedRecyclingCenter) {
-      toast.error("Please select a recycling center.");
-      return;
-    }
-
-    if (recyclingEntries.length !== request.items.length) {
-      toast.error("Recycling weight details are incomplete.");
-      return;
-    }
-
-    const payloadItems: {
-      categoryId: string;
-      recyclableWeightKg: number;
-      nonRecyclableWeightKg: number;
-    }[] = [];
-
-    for (const item of request.items) {
-      const categoryId = item.categoryId;
-
-      if (!categoryId) {
-        toast.error("A waste category is missing its category ID.");
-        return;
-      }
-
-      const entry = recyclingEntries.find(
-        (candidate) => candidate.categoryId === categoryId
-      );
-
-      if (!entry) {
-        toast.error("Enter recycling weights for every category.");
-        return;
-      }
-
-      const recyclable = Number(entry.recyclableWeightKg);
-      const nonRecyclable = Number(entry.nonRecyclableWeightKg);
-      const collected = Number(item.actualWeightKg);
-
-      if (
-        entry.recyclableWeightKg.trim() === "" ||
-        entry.nonRecyclableWeightKg.trim() === "" ||
-        !Number.isFinite(recyclable) ||
-        !Number.isFinite(nonRecyclable) ||
-        recyclable < 0 ||
-        nonRecyclable < 0
-      ) {
-        toast.error(
-          `Enter valid recycling weights for ${item.categoryName || "each category"}.`
-        );
-        return;
-      }
-
-      if (!Number.isFinite(collected) || collected < 0) {
-        toast.error(
-          `Actual collected weight is missing for ${item.categoryName || "a category"}.`
-        );
-        return;
-      }
-
-      const processedTotal = recyclable + nonRecyclable;
-
-      if (Math.abs(processedTotal - collected) > 0.001) {
-        toast.error(
-          `${item.categoryName || "Category"}: recyclable and non-recyclable weights must total ${formatNumber(collected)} kg.`
-        );
-        return;
-      }
-
-      payloadItems.push({
-        categoryId,
-        recyclableWeightKg: recyclable,
-        nonRecyclableWeightKg: nonRecyclable,
-      });
-    }
-
-    try {
-      setSubmittingRecycling(true);
-
-      const response = await authenticatedFetch(
-        `/api/operators/requests/${requestId}/process-recycling`,
-        {
-          method: "PATCH",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            recyclingCenterId: selectedRecyclingCenter,
-            items: payloadItems,
-            recyclingNotes: recyclingNotes.trim(),
-          }),
-        }
-      );
-
-      const result = await response.json();
-
-      if (!response.ok || !result.success) {
-        throw new Error(
-          result.message || "Unable to submit recycling details."
-        );
-      }
-
-      toast.success("Recycling processing completed successfully.");
-      await loadRequest();
-    } catch (err) {
-      console.error("Recycling processing error:", err);
-
-      toast.error(
-        err instanceof Error
-          ? err.message
-          : "Unable to submit recycling details."
-      );
-    } finally {
-      setSubmittingRecycling(false);
-    }
-  };
-
-  const recyclingTotals = useMemo(() => {
-    return recyclingEntries.reduce(
-      (totals, entry) => ({
-        recyclable:
-          totals.recyclable + (Number(entry.recyclableWeightKg) || 0),
-        nonRecyclable:
-          totals.nonRecyclable + (Number(entry.nonRecyclableWeightKg) || 0),
-      }),
-      { recyclable: 0, nonRecyclable: 0 }
-    );
-  }, [recyclingEntries]);
 
   if (loading && !profile) {
     return <DetailSkeleton />;
@@ -2030,448 +1773,6 @@ export default function OperatorRequestDetailsPage() {
                   </section>
                 )}
 
-                {/* Recycling processing */}
-                {isRecyclingEligible && (
-                  <section className="rounded-2xl border border-[#DCE7D3] bg-white p-5 shadow-sm shadow-[#284615]/[0.03] sm:p-6">
-                    <div className="mb-5 flex items-center gap-3">
-                      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#EDF2E8] text-[#45652E]">
-                        <Recycle size={20} />
-                      </div>
-
-                      <div>
-                        <h2 className="font-bold text-[#1B1C19]">
-                          Recycling processing
-                        </h2>
-
-                        <p className="text-xs text-[#929589]">
-                          Record how the collected waste was sorted and processed
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="mb-5 rounded-xl border border-[#DCE7D3] bg-[#F0F2EB] p-4">
-                      <div className="flex items-start gap-3">
-                        <CheckCircle2
-                          size={18}
-                          className="mt-0.5 shrink-0 text-[#45652E]"
-                        />
-
-                        <div>
-                          <p className="text-xs font-bold text-[#45652E]">
-                            Payment verified
-                          </p>
-                          <p className="mt-1 text-xs leading-5 text-[#68745D]">
-                            This request has been paid. You can now record the
-                            recycling details and complete the request.
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-
-                    {request.status === "COMPLETED" ? (
-                      <div className="space-y-4">
-                        <div className="rounded-xl border border-[#DCE7D3] bg-[#F0F2EB] p-4">
-                          <div className="flex items-center gap-2 text-[#45652E]">
-                            <CheckCircle2 size={18} />
-                            <p className="text-sm font-bold">
-                              Recycling processing completed
-                            </p>
-                          </div>
-                          <p className="mt-2 text-xs leading-5 text-[#68745D]">
-                            This request has already been processed and marked
-                            as completed.
-                          </p>
-                        </div>
-
-                        {request.recyclingCenterId && (
-                          <div>
-                            <p className="text-xs font-bold text-[#556349]">
-                              Recycling center ID
-                            </p>
-                            <p className="mt-1 break-all text-sm text-[#62685A]">
-                              {request.recyclingCenterId}
-                            </p>
-                          </div>
-                        )}
-
-                        {request.recyclingNotes && (
-                          <div className="rounded-xl bg-[#FAF9F4] p-4">
-                            <p className="text-xs font-bold text-[#556349]">
-                              Processing notes
-                            </p>
-                            <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-[#62685A]">
-                              {request.recyclingNotes}
-                            </p>
-                          </div>
-                        )}
-                      </div>
-                    ) : !request.items?.length ? (
-                      <div className="rounded-xl border border-amber-100 bg-amber-50 p-4">
-                        <p className="text-sm font-semibold text-amber-800">
-                          Category-wise recycling details are unavailable
-                        </p>
-                        <p className="mt-1 text-xs leading-5 text-amber-700">
-                          This older request does not contain category-wise
-                          items, so it cannot be processed using the current
-                          recycling workflow.
-                        </p>
-                      </div>
-                    ) : (
-                      <form onSubmit={handleRecycling} className="space-y-5">
-                        <div>
-                          <label
-                            htmlFor="recyclingCenter"
-                            className="mb-2 block text-xs font-bold text-[#556349]"
-                          >
-                            Recycling center
-                          </label>
-
-                          <select
-                            id="recyclingCenter"
-                            value={selectedRecyclingCenter}
-                            onChange={(event) =>
-                              setSelectedRecyclingCenter(event.target.value)
-                            }
-                            required
-                            disabled={loadingRecyclingCenters}
-                            className="h-12 w-full rounded-xl border border-[#E8E6DC] bg-[#FAF9F4] px-4 text-sm text-[#35412E] outline-none transition focus:border-[#78945F] focus:ring-2 focus:ring-[#78945F]/10 disabled:opacity-60"
-                          >
-                            <option value="">
-                              {loadingRecyclingCenters
-                                ? "Loading recycling centers..."
-                                : "Select a recycling center"}
-                            </option>
-
-                            {recyclingCenters.map((center) => (
-                              <option key={center._id} value={center._id}>
-                                {center.name} — {center.city}
-                              </option>
-                            ))}
-                          </select>
-
-                          {recyclingCenterError && (
-                            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                              <p className="text-xs text-red-600">
-                                {recyclingCenterError}
-                              </p>
-
-                              <button
-                                type="button"
-                                onClick={() => void loadRecyclingCenters()}
-                                className="text-xs font-bold text-[#45652E] underline"
-                              >
-                                Retry
-                              </button>
-                            </div>
-                          )}
-
-                          {!loadingRecyclingCenters &&
-                            !recyclingCenterError &&
-                            recyclingCenters.length === 0 && (
-                              <p className="mt-2 text-xs text-amber-700">
-                                No active recycling centers are available.
-                                Ask an administrator to activate a center.
-                              </p>
-                            )}
-
-                          {selectedRecyclingCenter && (
-                            <div className="mt-3 rounded-xl bg-[#FAF9F4] p-3">
-                              {(() => {
-                                const center = recyclingCenters.find(
-                                  (item) =>
-                                    item._id === selectedRecyclingCenter
-                                );
-
-                                if (!center) return null;
-
-                                return (
-                                  <>
-                                    <p className="text-sm font-bold text-[#35412E]">
-                                      {center.name}
-                                    </p>
-                                    <p className="mt-1 text-xs text-[#74796D]">
-                                      {center.address}, {center.city},{" "}
-                                      {center.district}
-                                    </p>
-                                    {center.acceptedMaterials?.length ? (
-                                      <p className="mt-2 text-xs text-[#68745D]">
-                                        Accepted materials:{" "}
-                                        {center.acceptedMaterials.join(", ")}
-                                      </p>
-                                    ) : null}
-                                  </>
-                                );
-                              })()}
-                            </div>
-                          )}
-                        </div>
-
-                        <div>
-                          <div className="mb-3">
-                            <h3 className="text-sm font-bold text-[#35412E]">
-                              Category-wise recycling weights
-                            </h3>
-                            <p className="mt-1 text-xs leading-5 text-[#929589]">
-                              For every category, recyclable and non-recyclable
-                              weights must equal its actual collected weight.
-                            </p>
-                          </div>
-
-                          <div className="space-y-4">
-                            {request.items.map((item, index) => {
-                              const entry = recyclingEntries.find(
-                                (candidate) =>
-                                  candidate.categoryId === item.categoryId
-                              );
-
-                              const recyclable = Number(
-                                entry?.recyclableWeightKg || 0
-                              );
-                              const nonRecyclable = Number(
-                                entry?.nonRecyclableWeightKg || 0
-                              );
-                              const collected = item.actualWeightKg || 0;
-                              const total = recyclable + nonRecyclable;
-                              const isBalanced =
-                                entry?.recyclableWeightKg !== "" &&
-                                entry?.nonRecyclableWeightKg !== "" &&
-                                Math.abs(total - collected) <= 0.001;
-
-                              return (
-                                <div
-                                  key={item.categoryId || index}
-                                  className="rounded-xl border border-[#EEEDE6] bg-[#FAF9F4] p-4"
-                                >
-                                  <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <p className="text-sm font-bold text-[#35412E]">
-                                      {item.categoryName ||
-                                        `Category ${index + 1}`}
-                                    </p>
-
-                                    <span className="rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-[#556349]">
-                                      Collected:{" "}
-                                      {formatNumber(collected)} kg
-                                    </span>
-                                  </div>
-
-                                  {item.recyclingStatus === "PROCESSED" ? (
-                                    <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                                      <div className="rounded-lg bg-white p-3">
-                                        <p className="text-[10px] font-bold uppercase tracking-wide text-[#929589]">
-                                          Recyclable
-                                        </p>
-                                        <p className="mt-1 text-sm font-bold text-[#45652E]">
-                                          {formatNumber(
-                                            item.recyclableWeightKg || 0
-                                          )}{" "}
-                                          kg
-                                        </p>
-                                      </div>
-                                      <div className="rounded-lg bg-white p-3">
-                                        <p className="text-[10px] font-bold uppercase tracking-wide text-[#929589]">
-                                          Non-recyclable
-                                        </p>
-                                        <p className="mt-1 text-sm font-bold text-[#9A6B31]">
-                                          {formatNumber(
-                                            item.nonRecyclableWeightKg || 0
-                                          )}{" "}
-                                          kg
-                                        </p>
-                                      </div>
-                                    </div>
-                                  ) : (
-                                    <>
-                                      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                                        <div>
-                                          <label
-                                            htmlFor={`recyclable-${index}`}
-                                            className="mb-2 block text-xs font-bold text-[#556349]"
-                                          >
-                                            Recyclable weight (kg)
-                                          </label>
-                                          <input
-                                            id={`recyclable-${index}`}
-                                            type="number"
-                                            min="0"
-                                            step="0.001"
-                                            value={
-                                              entry?.recyclableWeightKg ?? ""
-                                            }
-                                            onChange={(event) => {
-                                              if (item.categoryId) {
-                                                updateRecyclingEntry(
-                                                  item.categoryId,
-                                                  "recyclableWeightKg",
-                                                  event.target.value
-                                                );
-                                              }
-                                            }}
-                                            required
-                                            placeholder="0.00"
-                                            className="h-11 w-full rounded-xl border border-[#E8E6DC] bg-white px-3 text-sm text-[#35412E] outline-none transition focus:border-[#78945F] focus:ring-2 focus:ring-[#78945F]/10"
-                                          />
-                                        </div>
-
-                                        <div>
-                                          <label
-                                            htmlFor={`non-recyclable-${index}`}
-                                            className="mb-2 block text-xs font-bold text-[#556349]"
-                                          >
-                                            Non-recyclable weight (kg)
-                                          </label>
-                                          <input
-                                            id={`non-recyclable-${index}`}
-                                            type="number"
-                                            min="0"
-                                            step="0.001"
-                                            value={
-                                              entry?.nonRecyclableWeightKg ?? ""
-                                            }
-                                            onChange={(event) => {
-                                              if (item.categoryId) {
-                                                updateRecyclingEntry(
-                                                  item.categoryId,
-                                                  "nonRecyclableWeightKg",
-                                                  event.target.value
-                                                );
-                                              }
-                                            }}
-                                            required
-                                            placeholder="0.00"
-                                            className="h-11 w-full rounded-xl border border-[#E8E6DC] bg-white px-3 text-sm text-[#35412E] outline-none transition focus:border-[#78945F] focus:ring-2 focus:ring-[#78945F]/10"
-                                          />
-                                        </div>
-                                      </div>
-
-                                      <div
-                                        className={`mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2 ${
-                                          isBalanced
-                                            ? "bg-[#EDF2E8]"
-                                            : "bg-white"
-                                        }`}
-                                      >
-                                        <span className="text-xs font-semibold text-[#62685A]">
-                                          Combined weight:{" "}
-                                          {formatNumber(total)} kg
-                                        </span>
-
-                                        <span
-                                          className={`text-xs font-bold ${
-                                            isBalanced
-                                              ? "text-[#45652E]"
-                                              : "text-[#9A6B31]"
-                                          }`}
-                                        >
-                                          {isBalanced
-                                            ? "Weight matched"
-                                            : `Must equal ${formatNumber(collected)} kg`}
-                                        </span>
-                                      </div>
-                                    </>
-                                  )}
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-
-                        <div className="rounded-xl border border-[#E8E6DC] bg-[#FAF9F4] p-4">
-                          <p className="text-xs font-bold text-[#556349]">
-                            Recycling totals
-                          </p>
-
-                          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                            <div>
-                              <p className="text-[10px] font-semibold uppercase tracking-wide text-[#929589]">
-                                Total recyclable
-                              </p>
-                              <p className="mt-1 text-lg font-extrabold text-[#45652E]">
-                                {formatNumber(recyclingTotals.recyclable)} kg
-                              </p>
-                            </div>
-
-                            <div>
-                              <p className="text-[10px] font-semibold uppercase tracking-wide text-[#929589]">
-                                Total non-recyclable
-                              </p>
-                              <p className="mt-1 text-lg font-extrabold text-[#9A6B31]">
-                                {formatNumber(
-                                  recyclingTotals.nonRecyclable
-                                )}{" "}
-                                kg
-                              </p>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div>
-                          <label
-                            htmlFor="recyclingNotes"
-                            className="mb-2 block text-xs font-bold text-[#556349]"
-                          >
-                            Processing notes (optional)
-                          </label>
-
-                          <textarea
-                            id="recyclingNotes"
-                            rows={4}
-                            value={recyclingNotes}
-                            onChange={(event) =>
-                              setRecyclingNotes(event.target.value)
-                            }
-                            maxLength={2000}
-                            placeholder="Describe the sorting, recycling process, or any processing issues..."
-                            className="w-full resize-y rounded-xl border border-[#E8E6DC] bg-[#FAF9F4] px-4 py-3 text-sm text-[#35412E] outline-none transition placeholder:text-[#A0A395] focus:border-[#78945F] focus:ring-2 focus:ring-[#78945F]/10"
-                          />
-                        </div>
-
-                        <div className="rounded-xl border border-[#DCE7D3] bg-[#F0F2EB] p-4">
-                          <div className="flex items-start gap-3">
-                            <AlertCircle
-                              size={18}
-                              className="mt-0.5 shrink-0 text-[#45652E]"
-                            />
-
-                            <div>
-                              <p className="text-xs font-bold text-[#45652E]">
-                                Before completing this request
-                              </p>
-                              <p className="mt-1 text-xs leading-5 text-[#68745D]">
-                                Confirm that every category has been sorted
-                                correctly. The combined recyclable and
-                                non-recyclable weights must match the actual
-                                collected weight.
-                              </p>
-                            </div>
-                          </div>
-                        </div>
-
-                        <button
-                          type="submit"
-                          disabled={
-                            submittingRecycling ||
-                            loadingRecyclingCenters ||
-                            recyclingCenters.length === 0
-                          }
-                          className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[#284615] px-6 text-sm font-semibold text-white transition hover:bg-[#3F5E2A] disabled:cursor-not-allowed disabled:opacity-60"
-                        >
-                          {submittingRecycling ? (
-                            <>
-                              <RefreshCw size={16} className="animate-spin" />
-                              Processing recycling...
-                            </>
-                          ) : (
-                            <>
-                              <Recycle size={16} />
-                              Complete recycling process
-                            </>
-                          )}
-                        </button>
-                      </form>
-                    )}
-                  </section>
-                )}
-
                 {/* Payment waiting message */}
                 {request.status === "AWAITING_PAYMENT" && (
                   <section className="rounded-2xl border border-orange-100 bg-white p-5 sm:p-6">
@@ -2485,8 +1786,8 @@ export default function OperatorRequestDetailsPage() {
                           Waiting for customer payment
                         </h2>
                         <p className="mt-2 text-sm leading-6 text-[#74796D]">
-                          Recycling processing will become available after the
-                          customer payment has been confirmed.
+                          The customer needs to complete payment before this
+                          request becomes available in Recycling Management.
                         </p>
                         <p className="mt-2 text-xs font-semibold text-orange-700">
                           Payment status: {request.paymentStatus || "UNPAID"}
@@ -2509,8 +1810,8 @@ export default function OperatorRequestDetailsPage() {
                           Request completed
                         </h2>
                         <p className="mt-2 text-sm leading-6 text-[#74796D]">
-                          Collection and recycling processing have been
-                          completed for this request.
+                          This request has completed its collection, payment,
+                          and recycling workflow.
                         </p>
                       </div>
                     </div>
