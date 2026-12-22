@@ -6,27 +6,29 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import {
-  ArrowDownRight,
+  AlertCircle,
+  Bell,
+  CheckCircle2,
+  ChevronDown,
   ClipboardList,
   Globe,
   Leaf,
+  Loader2,
   LogOut,
   MapPin,
   MapPinned,
   Menu,
+  Pencil,
   Plus,
   Recycle,
-  Search,
-  Pencil,
-  Trash2,
-  X,
-  Loader2,
-  CheckCircle2,
-  XCircle,
   RefreshCw,
-  AlertCircle,
-  Wallet,
+  Search,
+  Trash2,
+  UserRound,
   Users,
+  Wallet,
+  X,
+  XCircle,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import toast from "react-hot-toast";
@@ -53,6 +55,14 @@ type AreaForm = {
   isActive: boolean;
 };
 
+interface AdminProfile {
+  id: string;
+  name: string;
+  email: string;
+  role?: string;
+  image?: string | null;
+}
+
 interface NavigationItem {
   label: string;
   href: string;
@@ -68,42 +78,24 @@ const emptyForm: AreaForm = {
 };
 
 const navigationItems: NavigationItem[] = [
-  {
-    label: "Overview",
-    href: "/admin/dashboard",
-    icon: Globe,
-  },
-  {
-    label: "Collection Requests",
-    href: "/admin/requests",
-    icon: ClipboardList,
-  },
-  {
-    label: "Waste Categories",
-    href: "/admin/categories",
-    icon: Recycle,
-  },
-  {
-    label: "Pricing",
-    href: "/admin/pricing",
-    icon: Wallet,
-  },
-  {
-    label: "Operators",
-    href: "/admin/operators",
-    icon: Users,
-  },
-  {
-    label: "Service Areas",
-    href: "/admin/areas",
-    icon: Globe,
-  },
-  {
-    label: "Recycling Centers",
-    href: "/admin/recycling-centers",
-    icon: Leaf,
-  },
+  { label: "Overview", href: "/admin/dashboard", icon: Globe },
+  { label: "Collection Requests", href: "/admin/requests", icon: ClipboardList },
+  { label: "Waste Categories", href: "/admin/categories", icon: Recycle },
+  { label: "Pricing", href: "/admin/pricing", icon: Wallet },
+  { label: "Operators", href: "/admin/operators", icon: Users },
+  { label: "Service Areas", href: "/admin/areas", icon: Globe },
+  { label: "Recycling Centers", href: "/admin/recycling-centers", icon: Leaf },
+  { label: "My Profile", href: "/admin/profile", icon: UserRound },
 ];
+
+function getInitials(name: string) {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
+}
 
 function SidebarNavigation({
   pathname,
@@ -116,7 +108,6 @@ function SidebarNavigation({
     <nav className="space-y-1">
       {navigationItems.map((item) => {
         const Icon = item.icon;
-
         const active =
           pathname === item.href ||
           (item.href !== "/admin/dashboard" &&
@@ -131,7 +122,7 @@ function SidebarNavigation({
             className={`group flex items-center gap-3 rounded-xl px-3 py-2.5 text-[12px] font-semibold transition-all ${
               active
                 ? "bg-[#EDF2E8] text-[#284615]"
-                : "text-[#74796D] hover:bg-[#F7F7F2] hover:text-[#284615]"
+                : "text-[#74796D] hover:bg-[#F5F4EF] hover:text-[#284615]"
             }`}
           >
             <Icon
@@ -139,9 +130,7 @@ function SidebarNavigation({
               strokeWidth={active ? 2.3 : 1.8}
               className="shrink-0"
             />
-
             <span className="min-w-0 flex-1">{item.label}</span>
-
             {active && (
               <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#556F3E]" />
             )}
@@ -152,17 +141,35 @@ function SidebarNavigation({
   );
 }
 
+function SidebarPromotion() {
+  return (
+    <div className="w-full min-w-0 shrink-0 rounded-xl bg-[#F5F4EF] p-4">
+      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#E6EBDD] text-[#284615]">
+        <Leaf size={17} />
+      </div>
+      <p className="mt-2.5 text-[13px] font-bold leading-5 text-[#284615]">
+        Managing a greener future.
+      </p>
+      <p className="mt-1 text-[11px] leading-[18px] text-[#74796D]">
+        Keep EcoCycle operations organized and running smoothly.
+      </p>
+    </div>
+  );
+}
+
 export default function AdminServiceAreasPage() {
   const pathname = usePathname();
   const router = useRouter();
+
+  const [profile, setProfile] = useState<AdminProfile | null>(null);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
 
   const [areas, setAreas] = useState<ServiceArea[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(
-    null
-  );
+  const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null);
 
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState<
@@ -175,6 +182,39 @@ export default function AdminServiceAreasPage() {
 
   const [deletingArea, setDeletingArea] = useState<ServiceArea | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const loadProfile = useCallback(async () => {
+    try {
+      const response = await authenticatedFetch("/api/users/me");
+
+      if (response.status === 401) {
+        toast.error("Your session has expired. Please log in again.");
+        router.replace("/login");
+        return;
+      }
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success || !result.data) {
+        throw new Error(result.message || "Unable to load your profile.");
+      }
+
+      if (result.data.role !== "admin") {
+        toast.error("You do not have permission to access this page.");
+        router.replace(
+          result.data.role === "operator"
+            ? "/operator/dashboard"
+            : "/customer/dashboard"
+        );
+        return;
+      }
+
+      setProfile(result.data);
+    } catch (error) {
+      console.error("Profile loading error:", error);
+      toast.error("Unable to load your profile.");
+    }
+  }, [router]);
 
   const loadAreas = useCallback(async () => {
     setLoading(true);
@@ -191,9 +231,7 @@ export default function AdminServiceAreasPage() {
     } catch (error) {
       console.error("Service areas loading error:", error);
       toast.error(
-        error instanceof Error
-          ? error.message
-          : "Failed to load service areas."
+        error instanceof Error ? error.message : "Failed to load service areas."
       );
     } finally {
       setLoading(false);
@@ -201,17 +239,18 @@ export default function AdminServiceAreasPage() {
   }, []);
 
   useEffect(() => {
+    void loadProfile();
     void loadAreas();
-  }, [loadAreas]);
+  }, [loadProfile, loadAreas]);
 
   useEffect(() => {
     setMobileMenuOpen(false);
   }, [pathname]);
 
   const filteredAreas = useMemo(() => {
-    return areas.filter((area) => {
-      const search = searchTerm.toLowerCase().trim();
+    const search = searchTerm.toLowerCase().trim();
 
+    return areas.filter((area) => {
       const matchesSearch =
         !search ||
         area.name.toLowerCase().includes(search) ||
@@ -250,26 +289,18 @@ export default function AdminServiceAreasPage() {
 
   function closeFormModal() {
     if (saving) return;
-
     setIsFormOpen(false);
     setEditingArea(null);
     setForm(emptyForm);
   }
 
-  function updateForm<K extends keyof AreaForm>(
-    field: K,
-    value: AreaForm[K]
-  ) {
-    setForm((previous) => ({
-      ...previous,
-      [field]: value,
-    }));
+  function updateForm<K extends keyof AreaForm>(field: K, value: AreaForm[K]) {
+    setForm((previous) => ({ ...previous, [field]: value }));
   }
 
   const handleLogout = async () => {
     try {
       await authClient.signOut();
-
       toast.success("You have been logged out.");
       router.replace("/login");
     } catch {
@@ -308,9 +339,7 @@ export default function AdminServiceAreasPage() {
           : "/api/service-areas",
         {
           method: isEditing ? "PATCH" : "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         }
       );
@@ -355,9 +384,7 @@ export default function AdminServiceAreasPage() {
         `/api/service-areas/${area._id}`,
         {
           method: "PATCH",
-          headers: {
-            "Content-Type": "application/json",
-          },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             name: area.name,
             city: area.city,
@@ -376,16 +403,12 @@ export default function AdminServiceAreasPage() {
 
       setAreas((previous) =>
         previous.map((item) =>
-          item._id === area._id
-            ? { ...item, isActive: !area.isActive }
-            : item
+          item._id === area._id ? { ...item, isActive: !area.isActive } : item
         )
       );
 
       toast.success(
-        area.isActive
-          ? "Service area deactivated."
-          : "Service area activated."
+        area.isActive ? "Service area deactivated." : "Service area activated."
       );
     } catch (error) {
       console.error("Service area status update error:", error);
@@ -407,9 +430,7 @@ export default function AdminServiceAreasPage() {
     try {
       const response = await authenticatedFetch(
         `/api/service-areas/${deletingArea._id}`,
-        {
-          method: "DELETE",
-        }
+        { method: "DELETE" }
       );
 
       const result = await response.json();
@@ -439,65 +460,44 @@ export default function AdminServiceAreasPage() {
     }
   }
 
+  const adminName = profile?.name || "Admin";
+
+  const logo = (
+    <Link href="/" className="flex shrink-0 items-center gap-2.5 px-1">
+      <Image
+        src="/images/ecocycle-logo.png"
+        alt="EcoCycle logo"
+        width={38}
+        height={38}
+        priority
+        className="h-9 w-9 shrink-0 object-contain"
+      />
+      <span className="font-[family-name:var(--font-plus-jakarta-sans)] text-xl font-extrabold tracking-tight text-[#284615]">
+        EcoCycle
+      </span>
+    </Link>
+  );
+
+  const workspaceHeading = (
+    <p className="mb-3 mt-8 shrink-0 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0A496]">
+      ADMIN WORKSPACE
+    </p>
+  );
+
   return (
     <div className="min-h-screen bg-[#FAF9F4] text-[#1B1C19]">
       <div className="flex min-h-screen">
         {/* Desktop sidebar */}
-        <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-[#E8E6DC] bg-white px-4 py-5 lg:flex">
-          <Link href="/" className="flex items-center gap-2.5 px-2">
-            <Image
-              src="/images/ecocycle-logo.png"
-              alt="EcoCycle logo"
-              width={38}
-              height={38}
-              priority
-              className="h-9 w-9 shrink-0 object-contain"
-            />
+        <aside className="sticky top-0 hidden h-screen w-[270px] shrink-0 flex-col overflow-hidden border-r border-[#E8E6DC] bg-white px-5 py-5 lg:flex">
+          {logo}
+          {workspaceHeading}
 
-            <span className="font-[family-name:var(--font-plus-jakarta-sans)] text-xl font-extrabold tracking-tight text-[#284615]">
-              EcoCycle
-            </span>
-          </Link>
-
-          <div className="mb-3 mt-10">
-            <p className="mb-3 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0A496]">
-              ADMIN WORKSPACE
-            </p>
-
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
             <SidebarNavigation pathname={pathname} />
           </div>
 
-          <div className="mt-auto">
-            <div className="w-full min-w-0 rounded-xl bg-[#F5F4EF] p-3.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#E6EBDD] text-[#284615]">
-                <Leaf size={17} />
-              </div>
-
-              <p className="mt-2.5 whitespace-normal break-words text-[13px] font-bold leading-5 text-[#284615]">
-                Managing a greener future.
-              </p>
-
-              <p className="mt-1 whitespace-normal break-words text-[11px] leading-[18px] text-[#74796D]">
-                Keep EcoCycle operations organized and running smoothly.
-              </p>
-            </div>
-
-            <Link
-              href="/"
-              className="mt-3 flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-semibold text-[#62685A] transition hover:bg-[#F5F4EF] hover:text-[#284615]"
-            >
-              <ArrowDownRight size={17} />
-              Public Website
-            </Link>
-
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-semibold text-[#9A4B35] transition hover:bg-[#FBF0EC]"
-            >
-              <LogOut size={17} />
-              Log out
-            </button>
+          <div className="mt-auto shrink-0 pt-4">
+            <SidebarPromotion />
           </div>
         </aside>
 
@@ -520,124 +520,203 @@ export default function AdminServiceAreasPage() {
                 animate={{ x: 0 }}
                 exit={{ x: -280 }}
                 transition={{ duration: 0.25 }}
-                className="fixed inset-y-0 left-0 z-50 flex w-64 max-w-[85vw] flex-col overflow-y-auto bg-white px-4 py-5 shadow-2xl lg:hidden"
+                className="fixed inset-y-0 left-0 z-50 flex w-[270px] max-w-[85vw] flex-col overflow-hidden border-r border-[#E8E6DC] bg-white px-5 py-5 shadow-2xl lg:hidden"
               >
-                <div className="flex items-center justify-between">
-                  <Link
-                    href="/"
-                    className="flex items-center gap-3"
-                    onClick={() => setMobileMenuOpen(false)}
-                  >
-                    <Image
-                      src="/images/ecocycle-logo.png"
-                      alt="EcoCycle logo"
-                      width={38}
-                      height={38}
-                      priority
-                      className="h-9 w-9 object-contain"
-                    />
-
-                    <span className="text-xl font-extrabold text-[#284615]">
-                      EcoCycle
-                    </span>
-                  </Link>
-
+                <div className="flex shrink-0 items-center justify-between">
+                  {logo}
                   <button
                     type="button"
                     onClick={() => setMobileMenuOpen(false)}
                     aria-label="Close menu"
-                    className="rounded-lg p-2 text-[#62685A] hover:bg-[#F5F4EF]"
+                    className="rounded-lg p-2 text-[#62685A] transition hover:bg-[#F5F4EF]"
                   >
                     <X size={21} />
                   </button>
                 </div>
 
-                <p className="mb-4 mt-10 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0A496]">
-                  ADMIN WORKSPACE
-                </p>
+                {workspaceHeading}
 
-                <SidebarNavigation
-                  pathname={pathname}
-                  onNavigate={() => setMobileMenuOpen(false)}
-                />
+                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
+                  <SidebarNavigation
+                    pathname={pathname}
+                    onNavigate={() => setMobileMenuOpen(false)}
+                  />
+                </div>
 
-                <div className="mt-auto space-y-2 pt-8">
-                  <Link
-                    href="/"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-semibold text-[#62685A] hover:bg-[#F5F4EF]"
-                  >
-                    <ArrowDownRight size={17} />
-                    Public Website
-                  </Link>
-
-                  <button
-                    type="button"
-                    onClick={handleLogout}
-                    className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-semibold text-[#9A4B35] hover:bg-[#FBF0EC]"
-                  >
-                    <LogOut size={17} />
-                    Log out
-                  </button>
+                <div className="mt-auto shrink-0 pt-4">
+                  <SidebarPromotion />
                 </div>
               </motion.aside>
             </>
           )}
         </AnimatePresence>
 
-        {/* Main Content */}
+        {/* Main content */}
         <main className="flex min-h-screen min-w-0 flex-1 flex-col">
           {/* Header */}
-          <header className="sticky top-0 z-30 border-b border-[#E8E6DC] bg-white/95 px-4 py-4 backdrop-blur-md sm:px-7 lg:px-10">
-            <div className="flex items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => setMobileMenuOpen(true)}
-                  className="rounded-lg border border-[#E8E6DC] p-2 text-[#284615] transition hover:bg-[#EDF2E8] lg:hidden"
-                  aria-label="Open navigation"
-                >
-                  <Menu size={19} />
-                </button>
-
-                <div>
-                  <p className="text-[11px] font-medium text-[#929589]">
-                    Admin / Management
-                  </p>
-                  <h2 className="mt-0.5 text-lg font-bold text-[#1B1C19] sm:text-xl">
-                    Service Areas
-                  </h2>
-                </div>
-              </div>
-
+          <header className="sticky top-0 z-30 flex h-[70px] items-center justify-between gap-3 border-b border-[#E8E6DC] bg-[#FAF9F4]/95 px-4 backdrop-blur-md md:px-8">
+            <div className="flex min-w-0 items-center gap-3">
               <button
                 type="button"
-                onClick={loadAreas}
-                disabled={loading}
-                className="flex items-center gap-2 rounded-xl border border-[#E8E6DC] bg-white px-3 py-2.5 text-xs font-semibold text-[#536047] transition hover:bg-[#F5F7F0] disabled:opacity-50 sm:px-4 sm:text-sm"
+                onClick={() => setMobileMenuOpen(true)}
+                aria-label="Open navigation menu"
+                className="rounded-xl p-2 text-[#284615] transition hover:bg-[#EDEFE8] lg:hidden"
               >
-                <RefreshCw
-                  size={15}
-                  className={loading ? "animate-spin" : ""}
-                />
-                <span className="hidden sm:inline">Refresh</span>
+                <Menu size={22} />
               </button>
+              <div className="min-w-0">
+                <p className="truncate font-[family-name:var(--font-plus-jakarta-sans)] text-lg font-bold text-[#1B1C19]">
+                  Service Areas
+                </p>
+                <p className="hidden text-xs text-[#929589] sm:block">
+                  Your EcoCycle administration workspace
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 sm:gap-4">
+              {/* Refresh */}
+              <button
+                type="button"
+                onClick={() => void loadAreas()}
+                disabled={loading}
+                aria-label="Refresh service areas"
+                className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E8E6DC] bg-white text-[#556349] transition hover:text-[#284615] disabled:opacity-50"
+              >
+                <RefreshCw size={17} className={loading ? "animate-spin" : ""} />
+              </button>
+
+              {/* Notifications */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNotificationsOpen(!notificationsOpen);
+                    setProfileMenuOpen(false);
+                  }}
+                  aria-label="Notifications"
+                  aria-expanded={notificationsOpen}
+                  className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E8E6DC] bg-white text-[#556349] transition hover:border-[#C8D0BE] hover:text-[#284615]"
+                >
+                  <Bell size={18} />
+                </button>
+
+                <AnimatePresence>
+                  {notificationsOpen && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: 8 }}
+                      className="fixed right-4 top-[62px] z-50 w-[min(320px,calc(100vw-32px))] rounded-2xl border border-[#E8E6DC] bg-white p-4 shadow-xl"
+                    >
+                      <h3 className="font-bold text-[#1B1C19]">
+                        Notifications
+                      </h3>
+                      <div className="py-8 text-center">
+                        <Bell size={25} className="mx-auto text-[#A3A797]" />
+                        <p className="mt-3 text-sm font-semibold text-[#556349]">
+                          Notification center
+                        </p>
+                        <p className="mt-1 text-xs leading-5 text-[#929589]">
+                          Notifications will appear here once the notification
+                          service is connected.
+                        </p>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+
+              {/* Admin profile */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProfileMenuOpen(!profileMenuOpen);
+                    setNotificationsOpen(false);
+                  }}
+                  aria-expanded={profileMenuOpen}
+                  aria-label="Open admin profile menu"
+                  className="flex items-center gap-2 rounded-xl p-1.5 transition hover:bg-[#F0EFE8] sm:gap-3"
+                >
+                  <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-[#E6EBDD] text-xs font-bold text-[#284615]">
+                    {profile?.image ? (
+                      <img
+                        src={profile.image}
+                        alt={adminName}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      getInitials(adminName)
+                    )}
+                  </div>
+                  <div className="hidden text-left sm:block">
+                    <p className="max-w-[130px] truncate text-xs font-bold text-[#1B1C19]">
+                      {adminName}
+                    </p>
+                    <p className="text-[10px] text-[#74796D]">Administrator</p>
+                  </div>
+                  <ChevronDown
+                    size={15}
+                    className="hidden text-[#74796D] sm:block"
+                  />
+                </button>
+
+                <AnimatePresence>
+                  {profileMenuOpen && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: 8 }}
+                      className="absolute right-0 top-14 z-50 w-56 rounded-2xl border border-[#E8E6DC] bg-white p-2 shadow-xl"
+                    >
+                      <div className="border-b border-[#F0EFE8] px-3 py-3">
+                        <p className="truncate text-sm font-bold text-[#1B1C19]">
+                          {adminName}
+                        </p>
+                        <p className="truncate text-xs text-[#74796D]">
+                          {profile?.email}
+                        </p>
+                        <span className="mt-2 inline-flex rounded-full bg-[#EDF2E8] px-2.5 py-1 text-[10px] font-bold text-[#45652E]">
+                          Administrator
+                        </span>
+                      </div>
+
+                      <Link
+                        href="/admin/profile"
+                        onClick={() => setProfileMenuOpen(false)}
+                        className="mt-1 flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-[#556349] transition hover:bg-[#F5F4EF] hover:text-[#284615]"
+                      >
+                        <UserRound size={16} />
+                        My Profile
+                      </Link>
+
+                      <button
+                        type="button"
+                        onClick={handleLogout}
+                        className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-[#9A4B35] transition hover:bg-[#FBF0EC]"
+                      >
+                        <LogOut size={16} />
+                        Log out
+                      </button>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
             </div>
           </header>
 
           <div className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-7 sm:px-7 sm:py-9 lg:px-10">
-            {/* Page Introduction */}
+            {/* Page introduction */}
             <div className="mb-8 flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
               <div>
                 <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-[#EDF2E8] px-3 py-1.5 text-xs font-semibold text-[#486132]">
                   <MapPin size={14} />
                   Location management
                 </div>
-
                 <h1 className="text-2xl font-bold tracking-tight text-[#1B1C19] sm:text-3xl">
                   Manage Service Areas
                 </h1>
-
                 <p className="mt-2 max-w-2xl text-sm leading-6 text-[#74796D]">
                   Add and manage the cities and districts covered by
                   EcoCycle&apos;s waste collection services.
@@ -662,14 +741,12 @@ export default function AdminServiceAreasPage() {
                 icon={<MapPinned size={21} />}
                 description="All registered service areas"
               />
-
               <StatCard
                 title="Active Areas"
                 value={activeCount}
                 icon={<CheckCircle2 size={21} />}
                 description="Available for pickup requests"
               />
-
               <StatCard
                 title="Inactive Areas"
                 value={inactiveCount}
@@ -678,7 +755,7 @@ export default function AdminServiceAreasPage() {
               />
             </div>
 
-            {/* Search and Filters */}
+            {/* Search and filters */}
             <section className="overflow-hidden rounded-2xl border border-[#E8E6DC] bg-white shadow-sm">
               <div className="border-b border-[#E8E6DC] p-4 sm:p-5">
                 <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
@@ -711,10 +788,7 @@ export default function AdminServiceAreasPage() {
                       value={statusFilter}
                       onChange={(event) =>
                         setStatusFilter(
-                          event.target.value as
-                            | "all"
-                            | "active"
-                            | "inactive"
+                          event.target.value as "all" | "active" | "inactive"
                         )
                       }
                       className="rounded-xl border border-[#E8E6DC] bg-[#FAF9F4] px-4 py-2.5 text-sm outline-none focus:border-[#82966E]"
@@ -727,13 +801,10 @@ export default function AdminServiceAreasPage() {
                 </div>
               </div>
 
-              {/* Area List */}
+              {/* Area list */}
               {loading ? (
                 <div className="flex min-h-[300px] flex-col items-center justify-center gap-3">
-                  <Loader2
-                    size={30}
-                    className="animate-spin text-[#284615]"
-                  />
+                  <Loader2 size={30} className="animate-spin text-[#284615]" />
                   <p className="text-sm text-[#85897B]">
                     Loading service areas...
                   </p>
@@ -743,19 +814,16 @@ export default function AdminServiceAreasPage() {
                   <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-[#F1F2EB] text-[#71805F]">
                     <MapPinned size={29} />
                   </div>
-
                   <h4 className="font-bold text-[#1B1C19]">
                     {areas.length === 0
                       ? "No service areas yet"
                       : "No matching service areas"}
                   </h4>
-
                   <p className="mt-2 max-w-sm text-sm leading-6 text-[#85897B]">
                     {areas.length === 0
                       ? "Create your first service area to define where customers can request waste collection."
                       : "Try changing your search term or status filter."}
                   </p>
-
                   {areas.length === 0 && (
                     <button
                       type="button"
@@ -769,7 +837,7 @@ export default function AdminServiceAreasPage() {
                 </div>
               ) : (
                 <>
-                  {/* Desktop Table */}
+                  {/* Desktop table */}
                   <div className="hidden overflow-x-auto md:block">
                     <table className="w-full text-left">
                       <thead className="bg-[#F8F8F3] text-[11px] font-bold uppercase tracking-wider text-[#85897B]">
@@ -793,7 +861,6 @@ export default function AdminServiceAreasPage() {
                                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EDF0E6] text-[#486132]">
                                   <MapPin size={19} />
                                 </div>
-
                                 <div>
                                   <p className="text-sm font-semibold text-[#344329]">
                                     {area.name}
@@ -806,19 +873,15 @@ export default function AdminServiceAreasPage() {
                                 </div>
                               </div>
                             </td>
-
                             <td className="px-6 py-5 text-sm text-[#626957]">
                               {area.city}
                             </td>
-
                             <td className="px-6 py-5 text-sm text-[#626957]">
                               {area.district}
                             </td>
-
                             <td className="px-6 py-5">
                               <StatusBadge active={area.isActive} />
                             </td>
-
                             <td className="px-6 py-5">
                               <div className="flex items-center justify-end gap-2">
                                 <button
@@ -843,7 +906,6 @@ export default function AdminServiceAreasPage() {
                                     <CheckCircle2 size={16} />
                                   )}
                                 </button>
-
                                 <button
                                   type="button"
                                   onClick={() => openEditModal(area)}
@@ -852,7 +914,6 @@ export default function AdminServiceAreasPage() {
                                 >
                                   <Pencil size={16} />
                                 </button>
-
                                 <button
                                   type="button"
                                   onClick={() => setDeletingArea(area)}
@@ -869,7 +930,7 @@ export default function AdminServiceAreasPage() {
                     </table>
                   </div>
 
-                  {/* Mobile Cards */}
+                  {/* Mobile cards */}
                   <div className="divide-y divide-[#EEEDE6] md:hidden">
                     {filteredAreas.map((area) => (
                       <div key={area._id} className="p-4 sm:p-5">
@@ -878,7 +939,6 @@ export default function AdminServiceAreasPage() {
                             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EDF0E6] text-[#486132]">
                               <MapPin size={19} />
                             </div>
-
                             <div className="min-w-0">
                               <h4 className="truncate text-sm font-bold">
                                 {area.name}
@@ -888,7 +948,6 @@ export default function AdminServiceAreasPage() {
                               </p>
                             </div>
                           </div>
-
                           <StatusBadge active={area.isActive} />
                         </div>
 
@@ -914,7 +973,6 @@ export default function AdminServiceAreasPage() {
                             )}
                             {area.isActive ? "Deactivate" : "Activate"}
                           </button>
-
                           <button
                             type="button"
                             onClick={() => openEditModal(area)}
@@ -923,7 +981,6 @@ export default function AdminServiceAreasPage() {
                             <Pencil size={14} />
                             Edit
                           </button>
-
                           <button
                             type="button"
                             onClick={() => setDeletingArea(area)}
@@ -940,8 +997,8 @@ export default function AdminServiceAreasPage() {
               )}
             </section>
 
-            {/* Information Box */}
-            <div className="mt-5 mb-8 flex items-start gap-2 rounded-xl border border-[#E8E6DC] bg-white p-4 text-xs leading-5 text-[#777C6D]">
+            {/* Information box */}
+            <div className="mb-8 mt-5 flex items-start gap-2 rounded-xl border border-[#E8E6DC] bg-white p-4 text-xs leading-5 text-[#777C6D]">
               <AlertCircle
                 size={17}
                 className="mt-0.5 shrink-0 text-[#71805F]"
@@ -953,7 +1010,6 @@ export default function AdminServiceAreasPage() {
               </p>
             </div>
 
-            {/* Copyright Footer */}
             <footer className="border-t border-[#E8E6DC] pb-3 pt-5 text-center text-[11px] text-[#929589]">
               © {new Date().getFullYear()} EcoCycle. Building a cleaner
               tomorrow, together.
@@ -962,7 +1018,7 @@ export default function AdminServiceAreasPage() {
         </main>
       </div>
 
-      {/* Create / Edit Modal */}
+      {/* Create / edit modal */}
       <AnimatePresence>
         {isFormOpen && (
           <motion.div
@@ -989,7 +1045,6 @@ export default function AdminServiceAreasPage() {
                     Enter the location details below.
                   </p>
                 </div>
-
                 <button
                   type="button"
                   onClick={closeFormModal}
@@ -1100,7 +1155,6 @@ export default function AdminServiceAreasPage() {
                         Customers can select this area for pickup requests.
                       </p>
                     </div>
-
                     <input
                       type="checkbox"
                       checked={form.isActive}
@@ -1121,15 +1175,12 @@ export default function AdminServiceAreasPage() {
                   >
                     Cancel
                   </button>
-
                   <button
                     type="submit"
                     disabled={saving}
                     className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#284615] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#3F5E2A] disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    {saving && (
-                      <Loader2 size={16} className="animate-spin" />
-                    )}
+                    {saving && <Loader2 size={16} className="animate-spin" />}
                     {saving
                       ? "Saving..."
                       : editingArea
@@ -1143,7 +1194,7 @@ export default function AdminServiceAreasPage() {
         )}
       </AnimatePresence>
 
-      {/* Delete Confirmation Modal */}
+      {/* Delete confirmation modal */}
       <AnimatePresence>
         {deletingArea && (
           <motion.div
@@ -1166,17 +1217,13 @@ export default function AdminServiceAreasPage() {
               <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-[#FFF0ED] text-[#B45C4C]">
                 <Trash2 size={22} />
               </div>
-
               <h3 className="text-lg font-bold text-[#1B1C19]">
                 Delete this service area?
               </h3>
-
               <p className="mt-2 text-sm leading-6 text-[#777C6D]">
                 You are about to delete{" "}
-                <strong className="text-[#344329]">
-                  {deletingArea.name}
-                </strong>
-                . This action cannot be undone. Areas referenced by existing
+                <strong className="text-[#344329]">{deletingArea.name}</strong>.
+                This action cannot be undone. Areas referenced by existing
                 requests cannot be deleted.
               </p>
 
@@ -1189,7 +1236,6 @@ export default function AdminServiceAreasPage() {
                 >
                   Cancel
                 </button>
-
                 <button
                   type="button"
                   onClick={confirmDelete}
@@ -1232,12 +1278,10 @@ function StatCard({
             {value}
           </p>
         </div>
-
         <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#EDF0E6] text-[#486132]">
           {icon}
         </div>
       </div>
-
       <p className="mt-3 text-xs text-[#929486]">{description}</p>
     </div>
   );
@@ -1247,9 +1291,7 @@ function StatusBadge({ active }: { active: boolean }) {
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold ${
-        active
-          ? "bg-[#E9F2E4] text-[#426A30]"
-          : "bg-[#F1F0EC] text-[#85897B]"
+        active ? "bg-[#E9F2E4] text-[#426A30]" : "bg-[#F1F0EC] text-[#85897B]"
       }`}
     >
       <span

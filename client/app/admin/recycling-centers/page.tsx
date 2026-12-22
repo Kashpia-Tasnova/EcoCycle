@@ -1735,9 +1735,9 @@ export default function AdminRecyclingCentersPage() {
             )}
           </main>
 
-          <footer className="border-t border-[#E8E6DC] bg-white px-4 pb-3 pt-5 text-center text-[11px] text-[#929589] sm:px-7">
-            © 2026 EcoCycle. Building a cleaner tomorrow, together.
-          </footer>
+           <footer className="border-t border-[#E8E6DC] pb-3 pt-5 text-center text-[11px] text-[#929589]">
+              © 2026 EcoCycle. Building a cleaner tomorrow, together.
+            </footer>
         </div>
       </div>
 

@@ -1,47 +1,46 @@
-
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { AnimatePresence, motion } from "motion/react";
 import {
-  AnimatePresence,
-  motion,
-} from "motion/react";
-import {
-  Activity,
   AlertCircle,
   ArrowDownUp,
-  ArrowLeft,
   ArrowRight,
+  Bell,
   CalendarDays,
   Check,
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ClipboardList,
   Clock3,
   Eye,
   FileText,
   Filter,
+  Globe,
   Leaf,
   LoaderCircle,
   LogOut,
   Mail,
   MapPin,
   Menu,
-  Package,
   Phone,
+  Recycle,
   RefreshCw,
   Search,
   ShieldCheck,
   Truck,
-  User,
   UserRound,
+  Users,
+  Wallet,
   X,
   XCircle,
 } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import toast from "react-hot-toast";
 
 import { authClient } from "@/lib/auth-client";
@@ -99,6 +98,12 @@ interface Operator {
   phone?: string;
   image?: string | null;
   isActive: boolean;
+  serviceAreas?: {
+    id: string;
+    name: string;
+    city?: string;
+    district?: string;
+  }[];
 }
 
 interface WasteRequest {
@@ -140,22 +145,6 @@ interface AdminProfile {
   role?: string;
 }
 
-interface Operator {
-  _id?: string;
-  id?: string;
-  name: string;
-  email: string;
-  phone?: string;
-  image?: string | null;
-  isActive: boolean;
-  serviceAreas?: {
-    id: string;
-    name: string;
-    city?: string;
-    district?: string;
-  }[];
-}
-
 interface ApiResponse<T> {
   success: boolean;
   message?: string;
@@ -163,7 +152,24 @@ interface ApiResponse<T> {
   total?: number;
 }
 
+interface NavigationItem {
+  label: string;
+  href: string;
+  icon: LucideIcon;
+}
+
 const API_BASE = "/api/waste-requests";
+
+const navigationItems: NavigationItem[] = [
+  { label: "Overview", href: "/admin/dashboard", icon: Globe },
+  { label: "Collection Requests", href: "/admin/requests", icon: ClipboardList },
+  { label: "Waste Categories", href: "/admin/categories", icon: Recycle },
+  { label: "Pricing", href: "/admin/pricing", icon: Wallet },
+  { label: "Operators", href: "/admin/operators", icon: Users },
+  { label: "Service Areas", href: "/admin/areas", icon: Globe },
+  { label: "Recycling Centers", href: "/admin/recycling-centers", icon: Leaf },
+  { label: "My Profile", href: "/admin/profile", icon: UserRound },
+];
 
 const fadeUp = {
   hidden: { opacity: 0, y: 14 },
@@ -319,7 +325,7 @@ function PageSkeleton() {
   return (
     <div className="min-h-screen bg-[#FAF9F4]">
       <div className="flex">
-        <div className="hidden w-[260px] shrink-0 border-r border-[#E8E6DC] bg-white lg:block" />
+        <div className="hidden w-[270px] shrink-0 border-r border-[#E8E6DC] bg-white lg:block" />
         <div className="flex-1 p-6 md:p-9">
           <div className="mb-8 h-8 w-52 animate-pulse rounded-lg bg-[#E8E6DC]" />
           <div className="mb-7 h-48 animate-pulse rounded-[24px] bg-[#E8E6DC]" />
@@ -345,93 +351,58 @@ function SidebarNavigation({
   pathname: string;
   onNavigate?: () => void;
 }) {
-  const links = [
-    { label: "Overview", href: "/admin/dashboard", icon: Activity },
-    { label: "Collection Requests", href: "/admin/requests", icon: FileText },
-    { label: "Waste Categories", href: "/admin/categories", icon: Leaf },
-    { label: "Pricing", href: "/admin/pricing", icon: Package },
-    { label: "Operators", href: "/admin/operators", icon: Truck },
-    { label: "Service Areas", href: "/admin/areas", icon: MapPin },
-    {
-      label: "Recycling Centers",
-      href: "/admin/recycling-centers",
-      icon: ShieldCheck,
-    },
-  ];
-
   return (
-    <div className="flex h-full flex-col bg-white">
-      <Link
-        href="/admin/dashboard"
-        onClick={onNavigate}
-        className="flex h-[82px] items-center gap-3 border-b border-[#E8E6DC] px-6"
-      >
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#284615]">
-          <Leaf size={21} className="text-white" />
-        </div>
-        <div>
-          <p className="font-[family-name:var(--font-plus-jakarta-sans)] text-[19px] font-extrabold tracking-tight text-[#284615]">
-            EcoCycle
-          </p>
-          <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-[#929589]">
-            Admin workspace
-          </p>
-        </div>
-      </Link>
+    <nav className="space-y-1">
+      {navigationItems.map((item) => {
+        const Icon = item.icon;
 
-      <div className="px-4 pt-7">
-        <p className="mb-3 px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-[#A0A496]">
-          Workspace
-        </p>
+        const active =
+          pathname === item.href ||
+          (item.href !== "/admin/dashboard" &&
+            pathname.startsWith(`${item.href}/`));
 
-        <nav className="space-y-1">
-          {links.map((link) => {
-            const active = pathname === link.href;
-            const Icon = link.icon;
+        return (
+          <Link
+            key={item.label}
+            href={item.href}
+            onClick={onNavigate}
+            aria-current={active ? "page" : undefined}
+            className={`group flex items-center gap-3 rounded-xl px-3 py-2.5 text-[12px] font-semibold transition-all ${
+              active
+                ? "bg-[#EDF2E8] text-[#284615]"
+                : "text-[#74796D] hover:bg-[#F5F4EF] hover:text-[#284615]"
+            }`}
+          >
+            <Icon
+              size={17}
+              strokeWidth={active ? 2.3 : 1.8}
+              className="shrink-0"
+            />
+            <span className="min-w-0 flex-1">{item.label}</span>
+            {active && (
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#556F3E]" />
+            )}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
 
-            return (
-              <Link
-                key={link.href}
-                href={link.href}
-                onClick={onNavigate}
-                className={`group flex items-center gap-3 rounded-xl px-3 py-3 text-[12px] font-semibold transition-all ${
-                  active
-                    ? "bg-[#EDF2E8] text-[#284615]"
-                    : "text-[#74796D] hover:bg-[#FAF9F4] hover:text-[#284615]"
-                }`}
-              >
-                <Icon
-                  size={17}
-                  strokeWidth={active ? 2.3 : 1.8}
-                  className={
-                    active
-                      ? "text-[#284615]"
-                      : "text-[#929589] group-hover:text-[#284615]"
-                  }
-                />
-                <span className="flex-1">{link.label}</span>
-                {active && (
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#284615]" />
-                )}
-              </Link>
-            );
-          })}
-        </nav>
+function SidebarPromotion() {
+  return (
+    <div className="w-full min-w-0 shrink-0 rounded-xl bg-[#F5F4EF] p-4">
+      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#E6EBDD] text-[#284615]">
+        <Leaf size={17} />
       </div>
 
-      <div className="mt-auto p-4">
-        <div className="rounded-2xl bg-[#F4F5EF] p-4">
-          <div className="mb-2 flex h-8 w-8 items-center justify-center rounded-lg bg-white text-[#45652E]">
-            <Leaf size={16} />
-          </div>
-          <p className="text-[11px] font-bold text-[#284615]">
-            Building a cleaner tomorrow
-          </p>
-          <p className="mt-1 text-[10px] leading-relaxed text-[#74796D]">
-            Every collection brings us closer to a greener community.
-          </p>
-        </div>
-      </div>
+      <p className="mt-2.5 whitespace-normal break-words text-[13px] font-bold leading-5 text-[#284615]">
+        Managing a greener future.
+      </p>
+
+      <p className="mt-1 whitespace-normal break-words text-[11px] leading-[18px] text-[#74796D]">
+        Keep EcoCycle operations organized and running smoothly.
+      </p>
     </div>
   );
 }
@@ -477,6 +448,7 @@ export default function AdminRequestsPage() {
   const [profile, setProfile] = useState<AdminProfile | null>(null);
   const [profileLoading, setProfileLoading] = useState(true);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [requests, setRequests] = useState<WasteRequest[]>([]);
@@ -804,7 +776,7 @@ export default function AdminRequestsPage() {
       toast.success("You have been logged out.");
       router.replace("/login");
     } catch {
-      toast.error("Could not log out. Please try again.");
+      toast.error("Unable to log out. Please try again.");
     }
   };
 
@@ -820,122 +792,257 @@ export default function AdminRequestsPage() {
     <div className="min-h-screen bg-[#FAF9F4] text-[#1B1C19]">
       <div className="flex min-h-screen">
         {/* Desktop sidebar */}
-        <aside className="fixed inset-y-0 left-0 z-40 hidden w-[260px] border-r border-[#E8E6DC] lg:block">
-          <SidebarNavigation pathname={pathname} />
+        <aside className="sticky top-0 hidden h-screen w-[270px] shrink-0 flex-col overflow-hidden border-r border-[#E8E6DC] bg-white px-5 py-5 lg:flex">
+          {/* Fixed logo */}
+          <Link href="/" className="flex shrink-0 items-center gap-2.5 px-1">
+            <Image
+              src="/images/ecocycle-logo.png"
+              alt="EcoCycle logo"
+              width={38}
+              height={38}
+              priority
+              className="h-9 w-9 shrink-0 object-contain"
+            />
+            <span className="font-[family-name:var(--font-plus-jakarta-sans)] text-xl font-extrabold tracking-tight text-[#284615]">
+              EcoCycle
+            </span>
+          </Link>
+
+          {/* Fixed workspace heading */}
+          <div className="mt-8 shrink-0">
+            <p className="mb-3 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0A496]">
+              ADMIN WORKSPACE
+            </p>
+          </div>
+
+          {/* Only navigation menu scrolls */}
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
+            <SidebarNavigation pathname={pathname} />
+          </div>
+
+          {/* Fixed promotion panel */}
+          <div className="mt-auto shrink-0 pt-4">
+            <SidebarPromotion />
+          </div>
         </aside>
 
         {/* Mobile sidebar */}
         <AnimatePresence>
           {mobileMenuOpen && (
             <>
-              <motion.div
+              <motion.button
+                type="button"
+                aria-label="Close navigation menu"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 onClick={() => setMobileMenuOpen(false)}
-                className="fixed inset-0 z-[60] bg-black/35 lg:hidden"
+                className="fixed inset-0 z-40 bg-black/40 lg:hidden"
               />
+
               <motion.aside
                 initial={{ x: -280 }}
                 animate={{ x: 0 }}
                 exit={{ x: -280 }}
-                transition={{ type: "tween", duration: 0.23 }}
-                className="fixed inset-y-0 left-0 z-[70] w-[280px] shadow-2xl lg:hidden"
+                transition={{ duration: 0.25 }}
+                className="fixed inset-y-0 left-0 z-50 flex w-[270px] max-w-[85vw] flex-col overflow-hidden border-r border-[#E8E6DC] bg-white px-5 py-5 shadow-2xl lg:hidden"
               >
-                <div className="absolute right-3 top-5 z-10">
-                  <button
+                {/* Fixed logo and close button */}
+                <div className="flex shrink-0 items-center justify-between">
+                  <Link
+                    href="/"
+                    className="flex items-center gap-2.5"
                     onClick={() => setMobileMenuOpen(false)}
-                    className="rounded-lg bg-[#FAF9F4] p-2 text-[#284615]"
-                    aria-label="Close navigation"
                   >
-                    <X size={18} />
+                    <Image
+                      src="/images/ecocycle-logo.png"
+                      alt="EcoCycle logo"
+                      width={38}
+                      height={38}
+                      priority
+                      className="h-9 w-9 object-contain"
+                    />
+                    <span className="font-[family-name:var(--font-plus-jakarta-sans)] text-xl font-extrabold tracking-tight text-[#284615]">
+                      EcoCycle
+                    </span>
+                  </Link>
+
+                  <button
+                    type="button"
+                    onClick={() => setMobileMenuOpen(false)}
+                    aria-label="Close menu"
+                    className="rounded-lg p-2 text-[#62685A] transition hover:bg-[#F5F4EF]"
+                  >
+                    <X size={21} />
                   </button>
                 </div>
-                <SidebarNavigation
-                  pathname={pathname}
-                  onNavigate={() => setMobileMenuOpen(false)}
-                />
+
+                {/* Fixed workspace heading */}
+                <div className="mt-8 shrink-0">
+                  <p className="mb-3 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0A496]">
+                    ADMIN WORKSPACE
+                  </p>
+                </div>
+
+                {/* Only navigation menu scrolls */}
+                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
+                  <SidebarNavigation
+                    pathname={pathname}
+                    onNavigate={() => setMobileMenuOpen(false)}
+                  />
+                </div>
+
+                {/* Fixed promotion panel */}
+                <div className="mt-auto shrink-0 pt-4">
+                  <SidebarPromotion />
+                </div>
               </motion.aside>
             </>
           )}
         </AnimatePresence>
 
-        <main className="min-w-0 flex-1 lg:ml-[260px]">
+        <main className="min-w-0 flex-1">
           {/* Header */}
-          <header className="sticky top-0 z-30 flex h-[72px] items-center justify-between border-b border-[#E8E6DC] bg-[#FAF9F4]/95 px-5 backdrop-blur-md md:px-8">
+          <header className="sticky top-0 z-30 flex h-[70px] items-center justify-between border-b border-[#E8E6DC] bg-[#FAF9F4]/95 px-5 backdrop-blur-md md:px-8">
             <div className="flex items-center gap-3">
               <button
+                type="button"
                 onClick={() => setMobileMenuOpen(true)}
-                className="rounded-xl border border-[#E8E6DC] bg-white p-2.5 text-[#284615] lg:hidden"
-                aria-label="Open navigation"
+                aria-label="Open navigation menu"
+                className="rounded-xl p-2 text-[#284615] transition hover:bg-[#EDEFE8] lg:hidden"
               >
-                <Menu size={19} />
+                <Menu size={22} />
               </button>
-
               <div>
-                <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#929589]">
-                  Workspace / Management
-                </p>
-                <h1 className="font-[family-name:var(--font-plus-jakarta-sans)] text-[16px] font-extrabold text-[#284615]">
+                <h1 className="font-[family-name:var(--font-plus-jakarta-sans)] text-lg font-bold text-[#1B1C19]">
                   Collection Requests
                 </h1>
+                <p className="hidden text-xs text-[#929589] sm:block">
+                  Your EcoCycle administration workspace
+                </p>
               </div>
             </div>
 
-            <div className="relative">
-              <button
-                onClick={() => setProfileMenuOpen((open) => !open)}
-                className="flex items-center gap-2.5 rounded-xl border border-[#E8E6DC] bg-white p-1.5 pr-3 transition hover:border-[#B9C7AC]"
-              >
-                {profile?.image ? (
-                  <Image
-                    src={profile.image}
-                    alt={profile.name || "Admin"}
-                    width={34}
-                    height={34}
-                    className="h-[34px] w-[34px] rounded-lg object-cover"
-                    unoptimized
-                  />
-                ) : (
-                  <div className="flex h-[34px] w-[34px] items-center justify-center rounded-lg bg-[#EDF2E8] text-[11px] font-bold text-[#284615]">
-                    {getInitials(profile?.name)}
-                  </div>
-                )}
-                <div className="hidden text-left sm:block">
-                  <p className="max-w-[130px] truncate text-[11px] font-bold text-[#284615]">
-                    {profile?.name || "Administrator"}
-                  </p>
-                  <p className="text-[9px] text-[#929589]">Administrator</p>
-                </div>
-                <ChevronDown size={14} className="text-[#74796D]" />
-              </button>
+            <div className="flex items-center gap-2 sm:gap-4">
+              {/* Notifications */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNotificationsOpen(!notificationsOpen);
+                    setProfileMenuOpen(false);
+                  }}
+                  aria-label="Notifications"
+                  aria-expanded={notificationsOpen}
+                  className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E8E6DC] bg-white text-[#556349] transition hover:border-[#C8D0BE] hover:text-[#284615]"
+                >
+                  <Bell size={18} />
+                </button>
 
-              <AnimatePresence>
-                {profileMenuOpen && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: 8 }}
-                    className="absolute right-0 top-[calc(100%+9px)] z-50 w-48 overflow-hidden rounded-xl border border-[#E8E6DC] bg-white p-1.5 shadow-xl"
-                  >
-                    <div className="border-b border-[#F0EFE8] px-3 py-2.5">
-                      <p className="truncate text-[11px] font-bold text-[#284615]">
-                        {profile?.name || "Administrator"}
-                      </p>
-                      <p className="truncate text-[10px] text-[#929589]">
-                        {profile?.email}
-                      </p>
-                    </div>
-                    <button
-                      onClick={handleLogout}
-                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-[11px] font-semibold text-[#A34F38] transition hover:bg-red-50"
+                <AnimatePresence>
+                  {notificationsOpen && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: 8 }}
+                      className="absolute right-0 top-14 z-50 w-[min(320px,calc(100vw-40px))] rounded-2xl border border-[#E8E6DC] bg-white p-4 shadow-xl"
                     >
-                      <LogOut size={15} />
-                      Sign out
-                    </button>
-                  </motion.div>
-                )}
-              </AnimatePresence>
+                      <h3 className="font-bold text-[#1B1C19]">
+                        Notifications
+                      </h3>
+                      <div className="py-8 text-center">
+                        <Bell size={25} className="mx-auto text-[#A3A797]" />
+                        <p className="mt-3 text-sm font-semibold text-[#556349]">
+                          Notification center
+                        </p>
+                        <p className="mt-1 text-xs leading-5 text-[#929589]">
+                          Notifications will appear here once the notification
+                          service is connected.
+                        </p>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+
+              {/* Admin profile */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProfileMenuOpen(!profileMenuOpen);
+                    setNotificationsOpen(false);
+                  }}
+                  aria-expanded={profileMenuOpen}
+                  aria-label="Open admin profile menu"
+                  className="flex items-center gap-2 rounded-xl p-1.5 transition hover:bg-[#F0EFE8] sm:gap-3"
+                >
+                  <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-[#E6EBDD] text-xs font-bold text-[#284615]">
+                    {profile?.image ? (
+                      <img
+                        src={profile.image}
+                        alt={profile.name || "Admin"}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      getInitials(profile?.name)
+                    )}
+                  </div>
+                  <div className="hidden text-left sm:block">
+                    <p className="max-w-[130px] truncate text-xs font-bold text-[#1B1C19]">
+                      {profile?.name || "Administrator"}
+                    </p>
+                    <p className="text-[10px] text-[#74796D]">
+                      Administrator
+                    </p>
+                  </div>
+                  <ChevronDown
+                    size={15}
+                    className="hidden text-[#74796D] sm:block"
+                  />
+                </button>
+
+                <AnimatePresence>
+                  {profileMenuOpen && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: 8 }}
+                      className="absolute right-0 top-14 z-50 w-56 rounded-2xl border border-[#E8E6DC] bg-white p-2 shadow-xl"
+                    >
+                      <div className="border-b border-[#F0EFE8] px-3 py-3">
+                        <p className="truncate text-sm font-bold text-[#1B1C19]">
+                          {profile?.name || "Administrator"}
+                        </p>
+                        <p className="truncate text-xs text-[#74796D]">
+                          {profile?.email}
+                        </p>
+                        <span className="mt-2 inline-flex rounded-full bg-[#EDF2E8] px-2.5 py-1 text-[10px] font-bold text-[#45652E]">
+                          Administrator
+                        </span>
+                      </div>
+
+                      <Link
+                        href="/admin/profile"
+                        onClick={() => setProfileMenuOpen(false)}
+                        className="mt-1 flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-[#556349] transition hover:bg-[#F5F4EF] hover:text-[#284615]"
+                      >
+                        <UserRound size={16} />
+                        My Profile
+                      </Link>
+
+                      <button
+                        type="button"
+                        onClick={handleLogout}
+                        className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-[#9A4B35] transition hover:bg-[#FBF0EC]"
+                      >
+                        <LogOut size={16} />
+                        Log out
+                      </button>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
             </div>
           </header>
 
@@ -1067,6 +1174,7 @@ export default function AdminRequestsPage() {
                     </p>
                   </div>
                 </div>
+
                 <button
                   onClick={() => {
                     setSearch("");
@@ -2080,25 +2188,25 @@ export default function AdminRequestsPage() {
                         className="h-12 w-full appearance-none rounded-xl border border-[#E8E6DC] bg-white px-3.5 pr-10 text-[11px] font-semibold text-[#284615] outline-none transition focus:border-[#789267]"
                       >
                         <option value="">Choose an operator</option>
-                       {operators.map((operator) => {
-  const id = operator.id || operator._id || "";
+                        {operators.map((operator) => {
+                          const id = operator.id || operator._id || "";
 
-  const areaNames = operator.serviceAreas?.length
-    ? operator.serviceAreas
-        .map((area) =>
-          [area.name, area.district, area.city]
-            .filter(Boolean)
-            .join(", ")
-        )
-        .join(" / ")
-    : "No area assigned";
+                          const areaNames = operator.serviceAreas?.length
+                            ? operator.serviceAreas
+                                .map((area) =>
+                                  [area.name, area.district, area.city]
+                                    .filter(Boolean)
+                                    .join(", ")
+                                )
+                                .join(" / ")
+                            : "No area assigned";
 
-  return (
-    <option key={id} value={id}>
-      {operator.name} — {areaNames} — {operator.email}
-    </option>
-  );
-})}
+                          return (
+                            <option key={id} value={id}>
+                              {operator.name} — {areaNames} — {operator.email}
+                            </option>
+                          );
+                        })}
                       </select>
                       <ChevronDown
                         size={15}
@@ -2139,7 +2247,7 @@ export default function AdminRequestsPage() {
                       </div>
                       <p className="mt-2 text-[9px] leading-relaxed text-[#929589]">
                         If you leave this empty, the request will be approved
-                        without a scheduled date. The customer's preferred
+                        without a scheduled date. The customer&apos;s preferred
                         pickup date remains unchanged.
                       </p>
                     </div>

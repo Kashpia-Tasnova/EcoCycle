@@ -7,7 +7,6 @@ import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import {
   Activity,
-  ArrowDownRight,
   ArrowRight,
   Ban,
   Bell,
@@ -25,6 +24,7 @@ import {
   Search,
   ShieldCheck,
   Trash2,
+  UserRound,
   Users,
   Wallet,
   X,
@@ -102,24 +102,13 @@ interface NavigationItem {
 
 const navigationItems: NavigationItem[] = [
   { label: "Overview", href: "/admin/dashboard", icon: Globe },
-  {
-    label: "Collection Requests",
-    href: "/admin/requests",
-    icon: ClipboardList,
-  },
-  {
-    label: "Waste Categories",
-    href: "/admin/categories",
-    icon: Recycle,
-  },
+  { label: "Collection Requests", href: "/admin/requests", icon: ClipboardList },
+  { label: "Waste Categories", href: "/admin/categories", icon: Recycle },
   { label: "Pricing", href: "/admin/pricing", icon: Wallet },
   { label: "Operators", href: "/admin/operators", icon: Users },
   { label: "Service Areas", href: "/admin/areas", icon: Globe },
-  {
-    label: "Recycling Centers",
-    href: "/admin/recycling-centers",
-    icon: Leaf,
-  },
+  { label: "Recycling Centers", href: "/admin/recycling-centers", icon: Leaf },
+  { label: "My Profile", href: "/admin/profile", icon: UserRound },
 ];
 
 const fadeUp = {
@@ -176,7 +165,7 @@ function SidebarNavigation({
             className={`group flex items-center gap-3 rounded-xl px-3 py-2.5 text-[12px] font-semibold transition-all ${
               active
                 ? "bg-[#EDF2E8] text-[#284615]"
-                : "text-[#74796D] hover:bg-[#F7F7F2] hover:text-[#284615]"
+                : "text-[#74796D] hover:bg-[#F5F4EF] hover:text-[#284615]"
             }`}
           >
             <Icon
@@ -195,21 +184,37 @@ function SidebarNavigation({
   );
 }
 
+function SidebarPromotion() {
+  return (
+    <div className="w-full min-w-0 shrink-0 rounded-xl bg-[#F5F4EF] p-4">
+      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#E6EBDD] text-[#284615]">
+        <Leaf size={17} />
+      </div>
+
+      <p className="mt-2.5 whitespace-normal break-words text-[13px] font-bold leading-5 text-[#284615]">
+        Managing a greener future.
+      </p>
+
+      <p className="mt-1 whitespace-normal break-words text-[11px] leading-[18px] text-[#74796D]">
+        Keep EcoCycle operations organized and running smoothly.
+      </p>
+    </div>
+  );
+}
+
 function PageSkeleton() {
   return (
     <div className="min-h-screen animate-pulse bg-[#FAF9F4]">
       <div className="flex min-h-screen">
-        <div className="hidden w-64 shrink-0 border-r border-[#E8E6DC] bg-white p-5 lg:block">
+        <div className="hidden w-[270px] shrink-0 border-r border-[#E8E6DC] bg-white p-5 lg:block">
           <div className="h-10 w-36 rounded-lg bg-[#E9E8DF]" />
-          <div className="mt-12 h-3 w-20 rounded bg-[#E9E8DF]" />
+          <div className="mt-12 h-3 w-24 rounded bg-[#E9E8DF]" />
           <div className="mt-5 space-y-3">
-            {Array.from({ length: 7 }).map((_, index) => (
-              <div
-                key={index}
-                className="h-10 rounded-lg bg-[#E9E8DF]"
-              />
+            {Array.from({ length: 8 }).map((_, index) => (
+              <div key={index} className="h-10 rounded-lg bg-[#E9E8DF]" />
             ))}
           </div>
+          <div className="mt-16 h-32 rounded-xl bg-[#E9E8DF]" />
         </div>
 
         <div className="min-w-0 flex-1 p-5 md:p-9">
@@ -691,9 +696,7 @@ function OperatorModal({
                         <div className="border-t border-[#F0EFE8] px-3 py-2">
                           <button
                             type="button"
-                            onClick={() =>
-                              setServiceAreaDropdownOpen(false)
-                            }
+                            onClick={() => setServiceAreaDropdownOpen(false)}
                             className="w-full rounded-lg bg-[#284615] px-3 py-2.5 text-[10px] font-bold text-white transition hover:bg-[#3F5E2A]"
                           >
                             Done
@@ -810,7 +813,7 @@ function DeleteConfirmation({
           <p className="mt-2 text-sm leading-6 text-[#74796D]">
             You are about to delete{" "}
             <span className="font-bold text-[#284615]">{operator.name}</span>
-            's operator account.
+            &apos;s operator account.
           </p>
 
           <p className="mt-3 rounded-xl bg-[#F7F1E9] px-4 py-3 text-xs leading-5 text-[#8A4A18]">
@@ -920,7 +923,7 @@ export default function AdminOperatorsPage() {
         router.replace(
           result.data.role === "operator"
             ? "/operator/dashboard"
-            : "/dashboard"
+            : "/customer/dashboard"
         );
         return;
       }
@@ -1235,9 +1238,7 @@ export default function AdminOperatorsPage() {
 
       setOperators((current) =>
         current.map((item) =>
-          item.id === operator.id
-            ? { ...item, isActive: nextStatus }
-            : item
+          item.id === operator.id ? { ...item, isActive: nextStatus } : item
         )
       );
 
@@ -1367,8 +1368,9 @@ export default function AdminOperatorsPage() {
     <div className="min-h-screen bg-[#FAF9F4] text-[#1B1C19]">
       <div className="flex min-h-screen">
         {/* Desktop sidebar */}
-        <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-[#E8E6DC] bg-white px-4 py-5 lg:flex">
-          <Link href="/" className="flex items-center gap-2.5 px-2">
+        <aside className="sticky top-0 hidden h-screen w-[270px] shrink-0 flex-col overflow-hidden border-r border-[#E8E6DC] bg-white px-5 py-5 lg:flex">
+          {/* Fixed logo */}
+          <Link href="/" className="flex shrink-0 items-center gap-2.5 px-1">
             <Image
               src="/images/ecocycle-logo.png"
               alt="EcoCycle logo"
@@ -1382,42 +1384,21 @@ export default function AdminOperatorsPage() {
             </span>
           </Link>
 
-          <div className="mb-3 mt-10">
+          {/* Fixed workspace heading */}
+          <div className="mt-8 shrink-0">
             <p className="mb-3 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0A496]">
               ADMIN WORKSPACE
             </p>
+          </div>
+
+          {/* Only navigation menu scrolls */}
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
             <SidebarNavigation pathname={pathname} />
           </div>
 
-          <div className="mt-auto">
-            <div className="w-full min-w-0 rounded-xl bg-[#F5F4EF] p-3.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#E6EBDD] text-[#284615]">
-                <Leaf size={17} />
-              </div>
-              <p className="mt-2.5 whitespace-normal break-words text-[13px] font-bold leading-5 text-[#284615]">
-                Managing a greener future.
-              </p>
-              <p className="mt-1 whitespace-normal break-words text-[11px] leading-[18px] text-[#74796D]">
-                Keep EcoCycle operations organized and running smoothly.
-              </p>
-            </div>
-
-            <Link
-              href="/"
-              className="mt-3 flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-semibold text-[#62685A] transition hover:bg-[#F5F4EF] hover:text-[#284615]"
-            >
-              <ArrowDownRight size={17} />
-              Public Website
-            </Link>
-
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-semibold text-[#9A4B35] transition hover:bg-[#FBF0EC]"
-            >
-              <LogOut size={17} />
-              Log out
-            </button>
+          {/* Fixed promotion panel */}
+          <div className="mt-auto shrink-0 pt-4">
+            <SidebarPromotion />
           </div>
         </aside>
 
@@ -1440,12 +1421,13 @@ export default function AdminOperatorsPage() {
                 animate={{ x: 0 }}
                 exit={{ x: -280 }}
                 transition={{ duration: 0.25 }}
-                className="fixed inset-y-0 left-0 z-50 flex w-64 max-w-[85vw] flex-col overflow-y-auto bg-white px-4 py-5 shadow-2xl lg:hidden"
+                className="fixed inset-y-0 left-0 z-50 flex w-[270px] max-w-[85vw] flex-col overflow-hidden border-r border-[#E8E6DC] bg-white px-5 py-5 shadow-2xl lg:hidden"
               >
-                <div className="flex items-center justify-between">
+                {/* Fixed logo and close button */}
+                <div className="flex shrink-0 items-center justify-between">
                   <Link
                     href="/"
-                    className="flex items-center gap-3"
+                    className="flex items-center gap-2.5"
                     onClick={() => setMobileMenuOpen(false)}
                   >
                     <Image
@@ -1456,7 +1438,7 @@ export default function AdminOperatorsPage() {
                       priority
                       className="h-9 w-9 object-contain"
                     />
-                    <span className="text-xl font-extrabold text-[#284615]">
+                    <span className="font-[family-name:var(--font-plus-jakarta-sans)] text-xl font-extrabold tracking-tight text-[#284615]">
                       EcoCycle
                     </span>
                   </Link>
@@ -1465,39 +1447,30 @@ export default function AdminOperatorsPage() {
                     type="button"
                     onClick={() => setMobileMenuOpen(false)}
                     aria-label="Close menu"
-                    className="rounded-lg p-2 text-[#62685A] hover:bg-[#F5F4EF]"
+                    className="rounded-lg p-2 text-[#62685A] transition hover:bg-[#F5F4EF]"
                   >
                     <X size={21} />
                   </button>
                 </div>
 
-                <p className="mb-4 mt-10 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0A496]">
-                  ADMIN WORKSPACE
-                </p>
+                {/* Fixed workspace heading */}
+                <div className="mt-8 shrink-0">
+                  <p className="mb-3 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0A496]">
+                    ADMIN WORKSPACE
+                  </p>
+                </div>
 
-                <SidebarNavigation
-                  pathname={pathname}
-                  onNavigate={() => setMobileMenuOpen(false)}
-                />
+                {/* Only navigation menu scrolls */}
+                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
+                  <SidebarNavigation
+                    pathname={pathname}
+                    onNavigate={() => setMobileMenuOpen(false)}
+                  />
+                </div>
 
-                <div className="mt-auto space-y-2 pt-8">
-                  <Link
-                    href="/"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-semibold text-[#62685A] hover:bg-[#F5F4EF]"
-                  >
-                    <ArrowDownRight size={17} />
-                    Public Website
-                  </Link>
-
-                  <button
-                    type="button"
-                    onClick={handleLogout}
-                    className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-semibold text-[#9A4B35] hover:bg-[#FBF0EC]"
-                  >
-                    <LogOut size={17} />
-                    Log out
-                  </button>
+                {/* Fixed promotion panel */}
+                <div className="mt-auto shrink-0 pt-4">
+                  <SidebarPromotion />
                 </div>
               </motion.aside>
             </>
@@ -1529,6 +1502,7 @@ export default function AdminOperatorsPage() {
             </div>
 
             <div className="flex items-center gap-2 sm:gap-4">
+              {/* Notifications */}
               <div className="relative">
                 <button
                   type="button"
@@ -1555,10 +1529,7 @@ export default function AdminOperatorsPage() {
                         Notifications
                       </h3>
                       <div className="py-8 text-center">
-                        <Bell
-                          size={25}
-                          className="mx-auto text-[#A3A797]"
-                        />
+                        <Bell size={25} className="mx-auto text-[#A3A797]" />
                         <p className="mt-3 text-sm font-semibold text-[#556349]">
                           Notification center
                         </p>
@@ -1631,10 +1602,19 @@ export default function AdminOperatorsPage() {
                         </span>
                       </div>
 
+                      <Link
+                        href="/admin/profile"
+                        onClick={() => setProfileMenuOpen(false)}
+                        className="mt-1 flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-[#556349] transition hover:bg-[#F5F4EF] hover:text-[#284615]"
+                      >
+                        <UserRound size={16} />
+                        My Profile
+                      </Link>
+
                       <button
                         type="button"
                         onClick={handleLogout}
-                        className="mt-1 flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-[#9A4B35] hover:bg-[#FBF0EC]"
+                        className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-[#9A4B35] transition hover:bg-[#FBF0EC]"
                       >
                         <LogOut size={16} />
                         Log out
@@ -2090,9 +2070,7 @@ export default function AdminOperatorsPage() {
 
                             <button
                               type="button"
-                              onClick={() =>
-                                void handleToggleStatus(operator)
-                              }
+                              onClick={() => void handleToggleStatus(operator)}
                               className="inline-flex items-center gap-1.5 rounded-lg bg-[#F5F4EF] px-3 py-2 text-[10px] font-bold text-[#556349] transition hover:bg-[#EDEFE8]"
                             >
                               {operator.isActive !== false ? (
