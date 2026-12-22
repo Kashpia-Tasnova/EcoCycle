@@ -13,9 +13,12 @@ import {
   Camera,
   CheckCircle2,
   ChevronDown,
+  Eye,
+  EyeOff,
   LayoutDashboard,
   Leaf,
   Loader2,
+  LockKeyhole,
   LogOut,
   Menu,
   PackageCheck,
@@ -48,11 +51,7 @@ const API_URL = (
 ).replace(/\/$/, "");
 
 const navigationItems = [
-  {
-    label: "Overview",
-    href: "/customer/dashboard",
-    icon: LayoutDashboard,
-  },
+  { label: "Overview", href: "/customer/dashboard", icon: LayoutDashboard },
   {
     label: "Request Pickup",
     href: "/customer/dashboard/request-pickup",
@@ -110,6 +109,20 @@ export default function CustomerProfilePage() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+
+  // Password states
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
+
+  // Clean up temporary image preview URLs.
+  useEffect(() => {
+    if (!imagePreview.startsWith("blob:")) return;
+
+    return () => URL.revokeObjectURL(imagePreview);
+  }, [imagePreview]);
 
   const loadProfile = useCallback(async () => {
     setLoading(true);
@@ -213,7 +226,9 @@ export default function CustomerProfilePage() {
     setRemoveImage(false);
   };
 
-  const handleSaveProfile = async (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSaveProfile = async (
+    event: React.FormEvent<HTMLFormElement>,
+  ) => {
     event.preventDefault();
 
     if (!name.trim()) {
@@ -259,10 +274,7 @@ export default function CustomerProfilePage() {
         name: name.trim(),
         phone: phone.trim(),
         ...(selectedImage || removeImage
-          ? {
-              image,
-              imagePublicId,
-            }
+          ? { image, imagePublicId }
           : {}),
       });
 
@@ -296,6 +308,63 @@ export default function CustomerProfilePage() {
       );
     } finally {
       setSaving(false);
+    }
+  };
+
+  // Password update without a current-password input.
+  // Backend endpoint required: PATCH /api/users/me/password
+  const handleChangePassword = async () => {
+    if (!newPassword || !confirmPassword) {
+      toast.error("Please fill in both password fields.");
+      return;
+    }
+
+    if (newPassword.length < 8) {
+      toast.error("Your new password must be at least 8 characters.");
+      return;
+    }
+
+    if (newPassword !== confirmPassword) {
+      toast.error("New password and confirmation do not match.");
+      return;
+    }
+
+    setChangingPassword(true);
+
+    try {
+      const response = await authenticatedFetch(
+        "/api/users/me/password",
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ newPassword }),
+        },
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(
+          result.message || "Unable to update your password.",
+        );
+      }
+
+      setNewPassword("");
+      setConfirmPassword("");
+      setShowNewPassword(false);
+      setShowConfirmPassword(false);
+
+      toast.success("Your password has been updated successfully.");
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Something went wrong while updating your password.",
+      );
+    } finally {
+      setChangingPassword(false);
     }
   };
 
@@ -337,7 +406,6 @@ export default function CustomerProfilePage() {
               priority
               className="h-11 w-11 object-contain"
             />
-
             <span className="font-[family-name:var(--font-plus-jakarta-sans)] text-xl font-extrabold tracking-tight text-[#284615]">
               EcoCycle
             </span>
@@ -365,7 +433,6 @@ export default function CustomerProfilePage() {
                   >
                     <Icon size={18} />
                     {item.label}
-
                     {active && (
                       <span className="ml-auto h-1.5 w-1.5 rounded-full bg-white" />
                     )}
@@ -380,11 +447,9 @@ export default function CustomerProfilePage() {
               <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#E6EBDD] text-[#284615]">
                 <Leaf size={19} />
               </div>
-
               <p className="mt-3 text-sm font-bold text-[#284615]">
                 Small actions, greener communities.
               </p>
-
               <p className="mt-1 text-xs leading-5 text-[#74796D]">
                 Manage your waste responsibly with EcoCycle.
               </p>
@@ -449,7 +514,6 @@ export default function CustomerProfilePage() {
                       priority
                       className="h-11 w-11 object-contain"
                     />
-
                     <span className="text-xl font-extrabold text-[#284615]">
                       EcoCycle
                     </span>
@@ -530,7 +594,7 @@ export default function CustomerProfilePage() {
 
         {/* Main content */}
         <main className="min-w-0 flex-1">
-          {/* Top header */}
+          {/* Header */}
           <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8E6DC] bg-[#FAF9F4]/95 px-5 backdrop-blur-md md:px-8">
             <div className="flex items-center gap-3">
               <button
@@ -546,7 +610,6 @@ export default function CustomerProfilePage() {
                 <p className="font-[family-name:var(--font-plus-jakarta-sans)] text-lg font-bold text-[#1B1C19]">
                   My Profile
                 </p>
-
                 <p className="hidden text-xs text-[#74796D] sm:block">
                   Manage your personal information and account details
                 </p>
@@ -580,22 +643,16 @@ export default function CustomerProfilePage() {
                         <h3 className="font-bold text-[#1B1C19]">
                           Notifications
                         </h3>
-
                         <span className="rounded-full bg-[#F5F4EF] px-2.5 py-1 text-[10px] font-semibold text-[#74796D]">
                           0 new
                         </span>
                       </div>
 
                       <div className="py-8 text-center">
-                        <Bell
-                          size={25}
-                          className="mx-auto text-[#A3A797]"
-                        />
-
+                        <Bell size={25} className="mx-auto text-[#A3A797]" />
                         <p className="mt-3 text-sm font-semibold text-[#556349]">
                           You&apos;re all caught up
                         </p>
-
                         <p className="mt-1 text-xs text-[#929589]">
                           Updates about your collection requests will appear
                           here.
@@ -634,7 +691,6 @@ export default function CustomerProfilePage() {
                     <p className="max-w-[130px] truncate text-xs font-bold text-[#1B1C19]">
                       {profile?.name || "Customer"}
                     </p>
-
                     <p className="text-[10px] capitalize text-[#74796D]">
                       Customer
                     </p>
@@ -658,7 +714,6 @@ export default function CustomerProfilePage() {
                         <p className="truncate text-sm font-bold text-[#1B1C19]">
                           {profile?.name || "Customer"}
                         </p>
-
                         <p className="truncate text-xs text-[#74796D]">
                           {profile?.email}
                         </p>
@@ -724,185 +779,353 @@ export default function CustomerProfilePage() {
               </div>
             ) : (
               <div className="grid items-start gap-5 lg:grid-cols-[1.5fr_0.85fr]">
-                {/* Profile form */}
-                <motion.section
-                  variants={fadeUp}
-                  initial="hidden"
-                  animate="visible"
-                  transition={{ duration: 0.45, delay: 0.08 }}
-                  className="overflow-hidden rounded-[20px] border border-[#E8E6DC] bg-white"
-                >
-                  <div className="border-b border-[#E8E6DC] px-5 py-5 sm:px-7">
-                    <h2 className="text-[16px] font-extrabold text-[#284615]">
-                      Personal Information
-                    </h2>
+                {/* Left column */}
+                <div className="min-w-0">
+                  {/* Personal Information and Password */}
+                  <motion.section
+                    variants={fadeUp}
+                    initial="hidden"
+                    animate="visible"
+                    transition={{ duration: 0.45, delay: 0.08 }}
+                    className="overflow-hidden rounded-[20px] border border-[#E8E6DC] bg-white"
+                  >
+                    <div className="border-b border-[#E8E6DC] px-5 py-5 sm:px-7">
+                      <h2 className="text-[16px] font-extrabold text-[#284615]">
+                        Personal Information
+                      </h2>
+                      <p className="mt-1 text-[11px] text-[#929589]">
+                        Update your profile details, profile photo, and
+                        password.
+                      </p>
+                    </div>
 
-                    <p className="mt-1 text-[11px] text-[#929589]">
-                      Update your profile details and profile photo.
-                    </p>
-                  </div>
-
-                  <form onSubmit={handleSaveProfile} className="p-5 sm:p-7">
-                    {/* Profile photo */}
-                    <div className="mb-8 flex flex-col gap-5 border-b border-[#EEEDE6] pb-7 sm:flex-row sm:items-center">
-                      <div className="relative flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-full border-4 border-[#EFF2E9] bg-[#E6EBDD] text-2xl font-extrabold text-[#284615]">
-                        {imagePreview ? (
-                          <img
-                            src={imagePreview}
-                            alt="Customer profile"
-                            className="h-full w-full object-cover"
-                          />
-                        ) : (
-                          getInitials(name || profile?.name)
-                        )}
-
-                        <span className="absolute bottom-0 right-0 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-[#284615] text-white">
-                          <Camera size={13} />
-                        </span>
-                      </div>
-
-                      <div className="min-w-0 flex-1">
-                        <h3 className="text-sm font-extrabold text-[#284615]">
-                          Profile Photo
-                        </h3>
-
-                        <p className="mt-1 text-xs leading-5 text-[#929589]">
-                          Choose a photo that represents you. JPG, PNG, WebP,
-                          or AVIF. Maximum size 5 MB.
-                        </p>
-
-                        <div className="mt-4 flex flex-wrap items-center gap-2">
-                          <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#284615] px-4 py-2.5 text-[11px] font-bold text-white transition hover:bg-[#3F5E2A]">
-                            <Upload size={14} />
-                            Upload Photo
-                            <input
-                              type="file"
-                              accept="image/jpeg,image/png,image/webp,image/avif"
-                              onChange={handleImageChange}
-                              className="hidden"
+                    <form onSubmit={handleSaveProfile} className="p-5 sm:p-7">
+                      {/* Profile photo */}
+                      <div className="mb-8 flex flex-col gap-5 border-b border-[#EEEDE6] pb-7 sm:flex-row sm:items-center">
+                        <div className="relative flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-full border-4 border-[#EFF2E9] bg-[#E6EBDD] text-2xl font-extrabold text-[#284615]">
+                          {imagePreview ? (
+                            <img
+                              src={imagePreview}
+                              alt="Customer profile"
+                              className="h-full w-full object-cover"
                             />
-                          </label>
-
-                          {imagePreview && (
-                            <button
-                              type="button"
-                              onClick={handleRemovePhoto}
-                              className="inline-flex items-center gap-2 rounded-xl border border-[#E8D5D0] px-4 py-2.5 text-[11px] font-bold text-[#A65B50] transition hover:bg-[#FBF0EC]"
-                            >
-                              <Trash2 size={14} />
-                              Remove Photo
-                            </button>
+                          ) : (
+                            getInitials(name || profile?.name)
                           )}
+
+                          <span className="absolute bottom-0 right-0 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-[#284615] text-white">
+                            <Camera size={13} />
+                          </span>
                         </div>
 
-                        {selectedImage && (
-                          <p className="mt-2 truncate text-[10px] font-medium text-[#556D3B]">
-                            Selected: {selectedImage.name}
+                        <div className="min-w-0 flex-1">
+                          <h3 className="text-sm font-extrabold text-[#284615]">
+                            Profile Photo
+                          </h3>
+                          <p className="mt-1 text-xs leading-5 text-[#929589]">
+                            Choose a photo that represents you. JPG, PNG,
+                            WebP, or AVIF. Maximum size 5 MB.
                           </p>
-                        )}
 
-                        {removeImage && (
-                          <p className="mt-2 text-[10px] font-medium text-[#A65B50]">
-                            Your photo will be removed after saving.
+                          <div className="mt-4 flex flex-wrap items-center gap-2">
+                            <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#284615] px-4 py-2.5 text-[11px] font-bold text-white transition hover:bg-[#3F5E2A]">
+                              <Upload size={14} />
+                              Upload Photo
+                              <input
+                                type="file"
+                                accept="image/jpeg,image/png,image/webp,image/avif"
+                                onChange={handleImageChange}
+                                className="hidden"
+                              />
+                            </label>
+
+                            {imagePreview && (
+                              <button
+                                type="button"
+                                onClick={handleRemovePhoto}
+                                className="inline-flex items-center gap-2 rounded-xl border border-[#E8D5D0] px-4 py-2.5 text-[11px] font-bold text-[#A65B50] transition hover:bg-[#FBF0EC]"
+                              >
+                                <Trash2 size={14} />
+                                Remove Photo
+                              </button>
+                            )}
+                          </div>
+
+                          {selectedImage && (
+                            <p className="mt-2 truncate text-[10px] font-medium text-[#556D3B]">
+                              Selected: {selectedImage.name}
+                            </p>
+                          )}
+
+                          {removeImage && (
+                            <p className="mt-2 text-[10px] font-medium text-[#A65B50]">
+                              Your photo will be removed after saving.
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Personal information fields */}
+                      <div className="grid gap-5 sm:grid-cols-2">
+                        <div className="sm:col-span-2">
+                          <label
+                            htmlFor="customer-name"
+                            className="mb-2 block text-[11px] font-bold text-[#556349]"
+                          >
+                            Full Name <span className="text-[#B45309]">*</span>
+                          </label>
+                          <input
+                            id="customer-name"
+                            type="text"
+                            value={name}
+                            onChange={(event) => setName(event.target.value)}
+                            placeholder="Enter your full name"
+                            required
+                            maxLength={100}
+                            className="h-12 w-full rounded-xl border border-[#E8E6DC] bg-[#FAF9F4] px-4 text-sm text-[#1B1C19] outline-none transition placeholder:text-[#A1A397] focus:border-[#82966D] focus:bg-white"
+                          />
+                        </div>
+
+                        <div className="sm:col-span-2">
+                          <label
+                            htmlFor="customer-email"
+                            className="mb-2 block text-[11px] font-bold text-[#556349]"
+                          >
+                            Email Address
+                          </label>
+                          <input
+                            id="customer-email"
+                            type="email"
+                            value={profile?.email || ""}
+                            readOnly
+                            className="h-12 w-full cursor-not-allowed rounded-xl border border-[#E8E6DC] bg-[#F2F1EB] px-4 text-sm text-[#74796D] outline-none"
+                          />
+                          <p className="mt-2 text-[10px] text-[#929589]">
+                            Your registered email address cannot be changed
+                            here.
                           </p>
-                        )}
-                      </div>
-                    </div>
+                        </div>
 
-                    {/* Form fields */}
-                    <div className="grid gap-5 sm:grid-cols-2">
-                      <div className="sm:col-span-2">
-                        <label
-                          htmlFor="customer-name"
-                          className="mb-2 block text-[11px] font-bold text-[#556349]"
+                        <div className="sm:col-span-2">
+                          <label
+                            htmlFor="customer-phone"
+                            className="mb-2 block text-[11px] font-bold text-[#556349]"
+                          >
+                            Phone Number
+                          </label>
+                          <input
+                            id="customer-phone"
+                            type="tel"
+                            value={phone}
+                            onChange={(event) => setPhone(event.target.value)}
+                            placeholder="Enter your phone number"
+                            maxLength={20}
+                            className="h-12 w-full rounded-xl border border-[#E8E6DC] bg-[#FAF9F4] px-4 text-sm text-[#1B1C19] outline-none transition placeholder:text-[#A1A397] focus:border-[#82966D] focus:bg-white"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Change password - directly after Phone Number */}
+                      <div className="mt-8 border-t border-[#EEEDE6] pt-7">
+                        <div className="mb-5 flex items-center gap-3">
+                          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E6EBDD] text-[#284615]">
+                            <LockKeyhole size={19} />
+                          </div>
+                          <div>
+                            <h3 className="text-sm font-extrabold text-[#284615]">
+                              Change Password
+                            </h3>
+                            <p className="mt-1 text-[11px] text-[#929589]">
+                              Choose a new password for your account.
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="grid gap-5 sm:grid-cols-2">
+                          {/* New Password */}
+                          <div>
+                            <label
+                              htmlFor="new-password"
+                              className="mb-2 block text-[11px] font-bold text-[#556349]"
+                            >
+                              New Password
+                            </label>
+
+                            <div className="relative">
+                              <input
+                                id="new-password"
+                                type={showNewPassword ? "text" : "password"}
+                                value={newPassword}
+                                onChange={(event) =>
+                                  setNewPassword(event.target.value)
+                                }
+                                placeholder="Enter new password"
+                                autoComplete="new-password"
+                                minLength={8}
+                                className="h-12 w-full rounded-xl border border-[#E8E6DC] bg-[#FAF9F4] px-4 pr-12 text-sm text-[#1B1C19] outline-none transition placeholder:text-[#A1A397] focus:border-[#82966D] focus:bg-white [&::-ms-reveal]:hidden [&::-ms-clear]:hidden"
+                              />
+
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setShowNewPassword(!showNewPassword)
+                                }
+                                aria-label={
+                                  showNewPassword
+                                    ? "Hide new password"
+                                    : "Show new password"
+                                }
+                                className="absolute right-4 top-1/2 -translate-y-1/2 text-[#929589] transition hover:text-[#284615]"
+                              >
+                                {showNewPassword ? (
+                                  <EyeOff size={17} />
+                                ) : (
+                                  <Eye size={17} />
+                                )}
+                              </button>
+                            </div>
+
+                            <p className="mt-2 text-[10px] text-[#929589]">
+                              Use at least 8 characters.
+                            </p>
+                          </div>
+
+                          {/* Confirm Password */}
+                          <div>
+                            <label
+                              htmlFor="confirm-password"
+                              className="mb-2 block text-[11px] font-bold text-[#556349]"
+                            >
+                              Confirm New Password
+                            </label>
+
+                            <div className="relative">
+                              <input
+                                id="confirm-password"
+                                type={
+                                  showConfirmPassword ? "text" : "password"
+                                }
+                                value={confirmPassword}
+                                onChange={(event) =>
+                                  setConfirmPassword(event.target.value)
+                                }
+                                placeholder="Confirm new password"
+                                autoComplete="new-password"
+                                minLength={8}
+                                className="h-12 w-full rounded-xl border border-[#E8E6DC] bg-[#FAF9F4] px-4 pr-12 text-sm text-[#1B1C19] outline-none transition placeholder:text-[#A1A397] focus:border-[#82966D] focus:bg-white [&::-ms-reveal]:hidden [&::-ms-clear]:hidden"
+                              />
+
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setShowConfirmPassword(!showConfirmPassword)
+                                }
+                                aria-label={
+                                  showConfirmPassword
+                                    ? "Hide confirm password"
+                                    : "Show confirm password"
+                                }
+                                className="absolute right-4 top-1/2 -translate-y-1/2 text-[#929589] transition hover:text-[#284615]"
+                              >
+                                {showConfirmPassword ? (
+                                  <EyeOff size={17} />
+                                ) : (
+                                  <Eye size={17} />
+                                )}
+                              </button>
+                            </div>
+
+                            {confirmPassword.length > 0 && (
+                              <p
+                                className={`mt-2 text-[10px] font-medium ${
+                                  newPassword === confirmPassword
+                                    ? "text-[#557c3e]"
+                                    : "text-[#A65B50]"
+                                }`}
+                              >
+                                {newPassword === confirmPassword
+                                  ? "Passwords match."
+                                  : "Passwords do not match."}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="mt-5 rounded-xl border border-[#DDE5D5] bg-[#EFF2E9] p-4">
+                          <div className="flex items-start gap-2">
+                            <ShieldCheck
+                              size={17}
+                              className="mt-0.5 shrink-0 text-[#45652e]"
+                            />
+                            <p className="text-[11px] leading-5 text-[#64715b]">
+                              Your new password must contain at least 8
+                              characters. Keep it private and do not share it
+                              with anyone.
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="mt-5 flex justify-end">
+                          <button
+                            type="button"
+                            onClick={handleChangePassword}
+                            disabled={
+                              changingPassword ||
+                              !newPassword ||
+                              !confirmPassword
+                            }
+                            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#284615] px-5 py-3 text-xs font-bold text-white transition hover:bg-[#3F5E2A] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+                          >
+                            {changingPassword ? (
+                              <>
+                                <Loader2
+                                  size={15}
+                                  className="animate-spin"
+                                />
+                                Updating Password...
+                              </>
+                            ) : (
+                              <>
+                                <LockKeyhole size={15} />
+                                Update Password
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Profile form actions */}
+                      <div className="mt-8 flex flex-col-reverse justify-end gap-3 border-t border-[#EEEDE6] pt-6 sm:flex-row">
+                        <button
+                          type="button"
+                          onClick={handleCancel}
+                          disabled={saving || !hasChanges}
+                          className="inline-flex items-center justify-center rounded-xl border border-[#D8DACE] px-5 py-3 text-xs font-bold text-[#556D3B] transition hover:bg-[#FAF9F4] disabled:cursor-not-allowed disabled:opacity-40"
                         >
-                          Full Name <span className="text-[#B45309]">*</span>
-                        </label>
+                          Discard Changes
+                        </button>
 
-                        <input
-                          id="customer-name"
-                          type="text"
-                          value={name}
-                          onChange={(event) => setName(event.target.value)}
-                          placeholder="Enter your full name"
-                          required
-                          maxLength={100}
-                          className="h-12 w-full rounded-xl border border-[#E8E6DC] bg-[#FAF9F4] px-4 text-sm text-[#1B1C19] outline-none transition placeholder:text-[#A1A397] focus:border-[#82966D] focus:bg-white"
-                        />
-                      </div>
-
-                      <div className="sm:col-span-2">
-                        <label
-                          htmlFor="customer-email"
-                          className="mb-2 block text-[11px] font-bold text-[#556349]"
+                        <button
+                          type="submit"
+                          disabled={saving || !hasChanges}
+                          className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#284615] px-5 py-3 text-xs font-bold text-white transition hover:bg-[#3F5E2A] disabled:cursor-not-allowed disabled:opacity-50"
                         >
-                          Email Address
-                        </label>
-
-                        <input
-                          id="customer-email"
-                          type="email"
-                          value={profile?.email || ""}
-                          readOnly
-                          className="h-12 w-full cursor-not-allowed rounded-xl border border-[#E8E6DC] bg-[#F2F1EB] px-4 text-sm text-[#74796D] outline-none"
-                        />
-
-                        <p className="mt-2 text-[10px] text-[#929589]">
-                          Your registered email address cannot be changed here.
-                        </p>
+                          {saving ? (
+                            <>
+                              <Loader2 size={15} className="animate-spin" />
+                              Saving Changes...
+                            </>
+                          ) : (
+                            <>
+                              <Save size={15} />
+                              Save Changes
+                            </>
+                          )}
+                        </button>
                       </div>
-
-                      <div className="sm:col-span-2">
-                        <label
-                          htmlFor="customer-phone"
-                          className="mb-2 block text-[11px] font-bold text-[#556349]"
-                        >
-                          Phone Number
-                        </label>
-
-                        <input
-                          id="customer-phone"
-                          type="tel"
-                          value={phone}
-                          onChange={(event) => setPhone(event.target.value)}
-                          placeholder="Enter your phone number"
-                          maxLength={20}
-                          className="h-12 w-full rounded-xl border border-[#E8E6DC] bg-[#FAF9F4] px-4 text-sm text-[#1B1C19] outline-none transition placeholder:text-[#A1A397] focus:border-[#82966D] focus:bg-white"
-                        />
-                      </div>
-                    </div>
-
-                    {/* Form actions */}
-                    <div className="mt-8 flex flex-col-reverse justify-end gap-3 border-t border-[#EEEDE6] pt-6 sm:flex-row">
-                      <button
-                        type="button"
-                        onClick={handleCancel}
-                        disabled={saving || !hasChanges}
-                        className="inline-flex items-center justify-center rounded-xl border border-[#D8DACE] px-5 py-3 text-xs font-bold text-[#556D3B] transition hover:bg-[#FAF9F4] disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        Discard Changes
-                      </button>
-
-                      <button
-                        type="submit"
-                        disabled={saving || !hasChanges}
-                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#284615] px-5 py-3 text-xs font-bold text-white transition hover:bg-[#3F5E2A] disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        {saving ? (
-                          <>
-                            <Loader2 size={15} className="animate-spin" />
-                            Saving Changes...
-                          </>
-                        ) : (
-                          <>
-                            <Save size={15} />
-                            Save Changes
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  </form>
-                </motion.section>
+                    </form>
+                  </motion.section>
+                </div>
 
                 {/* Right side profile information */}
                 <motion.div
@@ -917,7 +1140,6 @@ export default function CustomerProfilePage() {
                       <h2 className="text-[15px] font-extrabold text-[#284615]">
                         Account Overview
                       </h2>
-
                       <p className="mt-1 text-[11px] text-[#929589]">
                         Your EcoCycle account information
                       </p>
@@ -941,11 +1163,9 @@ export default function CustomerProfilePage() {
                           <p className="truncate text-sm font-extrabold text-[#284615]">
                             {profile?.name || "Customer"}
                           </p>
-
                           <p className="mt-1 truncate text-[11px] text-[#929589]">
                             {profile?.email}
                           </p>
-
                           <span className="mt-2 inline-flex rounded-full bg-[#EFF2E9] px-2.5 py-1 text-[9px] font-bold capitalize text-[#556D3B]">
                             {profile?.role || "Customer"}
                           </span>
@@ -991,7 +1211,6 @@ export default function CustomerProfilePage() {
                     <h3 className="mt-4 text-sm font-extrabold text-[#284615]">
                       Your Account Security
                     </h3>
-
                     <p className="mt-2 text-xs leading-5 text-[#74796D]">
                       Keep your contact information accurate. Your account
                       access and registered email are managed securely by
@@ -1014,7 +1233,6 @@ export default function CustomerProfilePage() {
                         <h3 className="text-xs font-extrabold text-[#284615]">
                           Keep making a difference
                         </h3>
-
                         <p className="mt-1 text-[10px] text-[#929589]">
                           Every responsible action matters.
                         </p>
