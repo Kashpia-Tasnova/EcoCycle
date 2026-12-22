@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -19,11 +20,10 @@ import {
   Loader2,
   LogOut,
   Menu,
-  Pencil,
   RefreshCw,
   Save,
-  Settings,
   ShieldCheck,
+  Trash2,
   UserRound,
   X,
 } from "lucide-react";
@@ -96,6 +96,7 @@ export default function OperatorProfilePage() {
 
   const [selectedImage, setSelectedImage] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [removeImage, setRemoveImage] = useState(false);
 
   const loadProfile = useCallback(async () => {
     try {
@@ -131,6 +132,8 @@ export default function OperatorProfilePage() {
       setName(user.name || "");
       setPhone(user.phone || "");
       setImagePreview(user.image || null);
+      setSelectedImage(null);
+      setRemoveImage(false);
     } catch (error) {
       console.error("Profile loading error:", error);
 
@@ -188,6 +191,27 @@ export default function OperatorProfilePage() {
 
     setSelectedImage(file);
     setImagePreview(URL.createObjectURL(file));
+    setRemoveImage(false);
+
+    event.target.value = "";
+  };
+
+  const handleRemovePhoto = () => {
+    if (!imagePreview && !selectedImage) return;
+
+    if (imagePreview?.startsWith("blob:")) {
+      URL.revokeObjectURL(imagePreview);
+    }
+
+    setSelectedImage(null);
+    setImagePreview(null);
+    setRemoveImage(true);
+
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+
+    toast.success("Profile photo removed. Save changes to confirm.");
   };
 
   const uploadProfileImage = async (): Promise<{
@@ -259,7 +283,7 @@ export default function OperatorProfilePage() {
       const updateData: {
         name: string;
         phone: string;
-        image?: string;
+        image?: string | null;
         imagePublicId?: string;
       } = {
         name: trimmedName,
@@ -269,6 +293,9 @@ export default function OperatorProfilePage() {
       if (uploadedImage) {
         updateData.image = uploadedImage.imageUrl;
         updateData.imagePublicId = uploadedImage.publicId;
+      } else if (removeImage) {
+        updateData.image = null;
+        updateData.imagePublicId = "";
       }
 
       const result = await authClient.updateUser(updateData);
@@ -283,9 +310,16 @@ export default function OperatorProfilePage() {
         ...profile,
         name: trimmedName,
         phone: trimmedPhone,
-        image: uploadedImage?.imageUrl || profile.image || null,
-        imagePublicId:
-          uploadedImage?.publicId || profile.imagePublicId,
+        image: uploadedImage
+          ? uploadedImage.imageUrl
+          : removeImage
+            ? null
+            : profile.image || null,
+        imagePublicId: uploadedImage
+          ? uploadedImage.publicId
+          : removeImage
+            ? undefined
+            : profile.imagePublicId,
       };
 
       setProfile(updatedProfile);
@@ -293,6 +327,7 @@ export default function OperatorProfilePage() {
       setPhone(trimmedPhone);
       setSelectedImage(null);
       setImagePreview(updatedProfile.image || null);
+      setRemoveImage(false);
 
       if (fileInputRef.current) {
         fileInputRef.current.value = "";
@@ -324,6 +359,7 @@ export default function OperatorProfilePage() {
     setPhone(profile.phone || "");
     setSelectedImage(null);
     setImagePreview(profile.image || null);
+    setRemoveImage(false);
 
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
@@ -347,7 +383,8 @@ export default function OperatorProfilePage() {
     !!profile &&
     (name.trim() !== (profile.name || "") ||
       phone.trim() !== (profile.phone || "") ||
-      !!selectedImage);
+      !!selectedImage ||
+      removeImage);
 
   const initials = (profile?.name || "Operator")
     .split(" ")
@@ -454,6 +491,7 @@ export default function OperatorProfilePage() {
                       <h3 className="text-sm font-semibold text-[#284615]">
                         Notifications
                       </h3>
+
                       <button
                         type="button"
                         onClick={() => setNotificationOpen(false)}
@@ -492,7 +530,7 @@ export default function OperatorProfilePage() {
                 className="flex items-center gap-2 rounded-xl border border-[#EAEAE4] p-1.5 pr-2 transition hover:bg-[#F5F4EF] sm:gap-3 sm:pr-3"
               >
                 <ProfileAvatar
-                  image={profile?.image}
+                  image={imagePreview}
                   initials={initials}
                   size="small"
                 />
@@ -652,13 +690,15 @@ export default function OperatorProfilePage() {
                           Upload photo
                         </button>
 
-                        {selectedImage && (
+                        {imagePreview && (
                           <button
                             type="button"
-                            onClick={handleCancel}
-                            className="rounded-xl border border-[#E3E3DE] px-4 py-2.5 text-xs font-medium text-[#777C70] transition hover:bg-[#F5F4EF]"
+                            onClick={handleRemovePhoto}
+                            disabled={saving}
+                            className="inline-flex items-center gap-2 rounded-xl border border-[#F0D8D3] bg-white px-4 py-2.5 text-xs font-semibold text-[#A34332] transition hover:bg-[#FFF3F0] disabled:cursor-not-allowed disabled:opacity-50"
                           >
-                            Remove selection
+                            <Trash2 size={15} />
+                            Remove photo
                           </button>
                         )}
                       </div>
@@ -670,6 +710,12 @@ export default function OperatorProfilePage() {
                       {selectedImage && (
                         <p className="mt-1 break-all text-xs font-medium text-[#556349]">
                           Selected: {selectedImage.name}
+                        </p>
+                      )}
+
+                      {removeImage && (
+                        <p className="mt-1 text-xs font-medium text-[#A34332]">
+                          Photo will be removed when you save changes.
                         </p>
                       )}
                     </div>
@@ -824,7 +870,9 @@ export default function OperatorProfilePage() {
                     {saving ? (
                       <>
                         <Loader2 size={17} className="animate-spin" />
-                        {uploading ? "Uploading photo..." : "Saving changes..."}
+                        {uploading
+                          ? "Uploading photo..."
+                          : "Saving changes..."}
                       </>
                     ) : (
                       <>
@@ -838,6 +886,7 @@ export default function OperatorProfilePage() {
 
               {/* Right information column */}
               <div className="space-y-6">
+                {/* Operator information card */}
                 <section className="overflow-hidden rounded-2xl border border-[#EAEAE4] bg-white shadow-[0_3px_15px_rgba(40,70,21,0.035)]">
                   <div className="bg-[#284615] px-5 py-6 text-white">
                     <div className="flex items-center gap-2">
@@ -849,7 +898,7 @@ export default function OperatorProfilePage() {
 
                     <div className="mt-5 flex items-center gap-3">
                       <ProfileAvatar
-                        image={profile.image}
+                        image={imagePreview}
                         initials={initials}
                         size="medium"
                         bordered
@@ -897,59 +946,7 @@ export default function OperatorProfilePage() {
                   </div>
                 </section>
 
-                <section className="rounded-2xl border border-[#EAEAE4] bg-white p-5 shadow-[0_3px_15px_rgba(40,70,21,0.035)]">
-                  <div className="flex items-center gap-2">
-                    <Settings size={17} className="text-[#556349]" />
-                    <h3 className="text-sm font-semibold text-[#284615]">
-                      Workspace Shortcuts
-                    </h3>
-                  </div>
-
-                  <div className="mt-4 space-y-2">
-                    <Link
-                      href="/operator/dashboard"
-                      className="flex items-center justify-between rounded-xl px-3 py-3 text-sm text-[#62685B] transition hover:bg-[#F5F4EF] hover:text-[#284615]"
-                    >
-                      <span className="flex items-center gap-3">
-                        <LayoutDashboard size={17} />
-                        Dashboard
-                      </span>
-                      <ChevronDown
-                        size={15}
-                        className="-rotate-90"
-                      />
-                    </Link>
-
-                    <Link
-                      href="/operator/requests"
-                      className="flex items-center justify-between rounded-xl px-3 py-3 text-sm text-[#62685B] transition hover:bg-[#F5F4EF] hover:text-[#284615]"
-                    >
-                      <span className="flex items-center gap-3">
-                        <ClipboardList size={17} />
-                        Assigned Requests
-                      </span>
-                      <ChevronDown
-                        size={15}
-                        className="-rotate-90"
-                      />
-                    </Link>
-
-                    <Link
-                      href="/operator/recycling"
-                      className="flex items-center justify-between rounded-xl px-3 py-3 text-sm text-[#62685B] transition hover:bg-[#F5F4EF] hover:text-[#284615]"
-                    >
-                      <span className="flex items-center gap-3">
-                        <Activity size={17} />
-                        Recycling Management
-                      </span>
-                      <ChevronDown
-                        size={15}
-                        className="-rotate-90"
-                      />
-                    </Link>
-                  </div>
-                </section>
-
+                {/* Account security */}
                 <div className="rounded-2xl border border-[#E6E9E1] bg-[#F0F3EC] p-5">
                   <div className="flex items-center gap-2 text-[#284615]">
                     <Check size={17} />
@@ -1130,9 +1127,9 @@ function ProfileAvatar({
 
   return (
     <div
-      className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E9EEE4] font-bold text-[#284615] ${
-        sizeClass
-      } ${bordered ? "border-2 border-white/70" : ""}`}
+      className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E9EEE4] font-bold text-[#284615] ${sizeClass} ${
+        bordered ? "border-2 border-white/70" : ""
+      }`}
     >
       {image ? (
         // The profile image is hosted by Cloudinary.
