@@ -14,11 +14,19 @@ import {
   getOperatorDashboard,
 } from "../controllers/operator-dashboard.controller.js";
 
+import {
+  getMyAssignedRequests,
+  getMyAssignedRequestById,
+} from "../controllers/operator-requests.controller.js";
+
 const router = Router();
 
 const { requireAuth, requireRole } = createAuthMiddleware();
 
-// Operator dashboard
+// -----------------------------------------------------------------------------
+// OPERATOR DASHBOARD
+// -----------------------------------------------------------------------------
+
 router.get(
   "/dashboard",
   requireAuth,
@@ -26,13 +34,54 @@ router.get(
   getOperatorDashboard
 );
 
-// Admin: operator management
-router.get("/", requireAuth, requireRole("admin"), getAllOperators);
+// -----------------------------------------------------------------------------
+// OPERATOR: ASSIGNED WASTE REQUESTS
+// -----------------------------------------------------------------------------
 
-router.post("/", requireAuth, requireRole("admin"), createOperator);
+router.get(
+  "/requests",
+  requireAuth,
+  requireRole("operator"),
+  getMyAssignedRequests
+);
 
-router.patch("/:id", requireAuth, requireRole("admin"), updateOperator);
+router.get(
+  "/requests/:id",
+  requireAuth,
+  requireRole("operator"),
+  getMyAssignedRequestById
+);
 
-router.delete("/:id", requireAuth, requireRole("admin"), deleteOperator);
+// -----------------------------------------------------------------------------
+// ADMIN: OPERATOR MANAGEMENT
+// -----------------------------------------------------------------------------
+
+router.get(
+  "/",
+  requireAuth,
+  requireRole("admin"),
+  getAllOperators
+);
+
+router.post(
+  "/",
+  requireAuth,
+  requireRole("admin"),
+  createOperator
+);
+
+router.patch(
+  "/:id",
+  requireAuth,
+  requireRole("admin"),
+  updateOperator
+);
+
+router.delete(
+  "/:id",
+  requireAuth,
+  requireRole("admin"),
+  deleteOperator
+);
 
 export default router;
