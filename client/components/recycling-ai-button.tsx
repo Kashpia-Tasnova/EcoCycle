@@ -453,10 +453,10 @@ export default function RecyclingAIButton() {
         whileTap={{ scale: 0.96 }}
         aria-expanded={isOpen}
         aria-label={isOpen ? "Close Recycling AI" : "Open Recycling AI"}
-        className="flex items-center gap-3 rounded-full border border-white/10 bg-[#284615] px-5 py-4 text-sm font-semibold text-white shadow-xl transition-colors hover:bg-[#3F5E2A]"
+        title={isOpen ? "Close chat" : "Open chat"}
+        className="flex h-14 w-14 items-center justify-center rounded-full border border-white/10 bg-[#284615] text-white shadow-xl transition-colors hover:bg-[#3F5E2A]"
       >
-        {isOpen ? <X size={20} /> : <Bot size={21} />}
-        <span>Recycling AI</span>
+        {isOpen ? <X size={22} /> : <Bot size={23} />}
       </motion.button>
     </div>
   );
