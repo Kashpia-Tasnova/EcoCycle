@@ -207,6 +207,19 @@ function getRequestWeight(request: RecentRequest) {
   return 0;
 }
 
+function hasActualCollectedWeight(request: RecentRequest) {
+  if (typeof request.actualWeightKg === "number") {
+    return true;
+  }
+
+  return (
+    Array.isArray(request.items) &&
+    request.items.some(
+      (item) => typeof item.actualWeightKg === "number"
+    )
+  );
+}
+
 function getRequestCategories(request: RecentRequest) {
   if (request.items?.length) {
     return request.items
@@ -313,7 +326,7 @@ export default function OperatorDashboard() {
       }
 
       if (profileResult.data.role === "customer") {
-        router.replace("/dashboard");
+        router.replace("/customer/dashboard");
         return;
       }
 
@@ -1313,8 +1326,7 @@ export default function OperatorDashboard() {
                             </span>
 
                             <span className="text-[11px] font-semibold text-[#74796D]">
-                              {request.actualWeightKg !== null &&
-                              request.actualWeightKg !== undefined
+                              {hasActualCollectedWeight(request)
                                 ? `${formatNumber(getRequestWeight(request))} kg collected`
                                 : `Pickup: ${formatDate(
                                     request.scheduledDate ||
