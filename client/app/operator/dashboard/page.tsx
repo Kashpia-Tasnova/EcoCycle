@@ -125,6 +125,12 @@ const navigationItems = [
     icon: Recycle,
     active: false,
   },
+  {
+    label: "My Profile",
+    href: "/operator/profile",
+    icon: UserRound,
+    active: false,
+  },
 ];
 
 const fadeUp = {

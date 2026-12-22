@@ -127,6 +127,11 @@ const navigationItems = [
     href: "/operator/recycling",
     icon: Recycle,
   },
+  {
+    label: "My Profile",
+    href: "/operator/profile",
+    icon: UserRound,
+  },
 ];
 
 const statusOptions = [
