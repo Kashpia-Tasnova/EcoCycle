@@ -42,10 +42,23 @@ type OperatorProfile = {
   imagePublicId?: string;
 };
 
+type ServiceArea = {
+  id: string;
+  name: string;
+  city?: string;
+  district?: string;
+};
+
 type ProfileResponse = {
   success: boolean;
   message?: string;
   data: OperatorProfile;
+};
+
+type ServiceAreasResponse = {
+  success: boolean;
+  message?: string;
+  data: ServiceArea[];
 };
 
 const API_URL =
@@ -85,6 +98,10 @@ export default function OperatorProfilePage() {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
 
+  const [serviceAreas, setServiceAreas] = useState<ServiceArea[]>([]);
+  const [serviceAreasOpen, setServiceAreasOpen] = useState(false);
+  const [serviceAreasLoading, setServiceAreasLoading] = useState(false);
+
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -97,6 +114,41 @@ export default function OperatorProfilePage() {
   const [selectedImage, setSelectedImage] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [removeImage, setRemoveImage] = useState(false);
+
+  const loadServiceAreas = useCallback(async () => {
+    try {
+      setServiceAreasLoading(true);
+
+      const response = await authenticatedFetch(
+        "/api/operators/my-service-areas"
+      );
+
+      const result =
+        (await response.json()) as ServiceAreasResponse;
+
+      if (!response.ok || !result.success) {
+        throw new Error(
+          result.message || "Unable to load your assigned service areas."
+        );
+      }
+
+      setServiceAreas(
+        Array.isArray(result.data) ? result.data : []
+      );
+    } catch (error) {
+      console.error("Service areas loading error:", error);
+
+      setServiceAreas([]);
+
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Unable to load your assigned service areas."
+      );
+    } finally {
+      setServiceAreasLoading(false);
+    }
+  }, []);
 
   const loadProfile = useCallback(async () => {
     try {
@@ -134,6 +186,8 @@ export default function OperatorProfilePage() {
       setImagePreview(user.image || null);
       setSelectedImage(null);
       setRemoveImage(false);
+
+      await loadServiceAreas();
     } catch (error) {
       console.error("Profile loading error:", error);
 
@@ -145,7 +199,7 @@ export default function OperatorProfilePage() {
     } finally {
       setLoading(false);
     }
-  }, [router]);
+  }, [router, loadServiceAreas]);
 
   useEffect(() => {
     void loadProfile();
@@ -807,6 +861,124 @@ export default function OperatorProfilePage() {
                         Your email address cannot be changed from this page.
                       </p>
                     </div>
+
+                    {/* Assigned service areas: read-only dropdown */}
+                    <div className="sm:col-span-2">
+                      <div className="mb-2 flex items-center justify-between gap-3">
+                        <label className="block text-xs font-semibold text-[#555B4E]">
+                          Assigned Service Areas
+                        </label>
+
+                        <span className="rounded-full bg-[#EEF2E9] px-2.5 py-1 text-[10px] font-semibold text-[#556349]">
+                          Admin managed
+                        </span>
+                      </div>
+
+                      <div className="overflow-hidden rounded-xl border border-[#E3E3DE] bg-white">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setServiceAreasOpen((value) => !value)
+                          }
+                          disabled={
+                            serviceAreasLoading ||
+                            serviceAreas.length === 0
+                          }
+                          aria-expanded={serviceAreasOpen}
+                          className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-[#F8F9F6] disabled:cursor-not-allowed disabled:hover:bg-white"
+                        >
+                          <div className="flex min-w-0 items-center gap-3">
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#EEF2E9] text-[#556349]">
+                              <Leaf size={17} />
+                            </div>
+
+                            <div className="min-w-0">
+                              <p className="text-sm font-semibold text-[#284615]">
+                                {serviceAreasLoading
+                                  ? "Loading assigned areas..."
+                                  : serviceAreas.length > 0
+                                    ? `${serviceAreas.length} active ${
+                                        serviceAreas.length === 1
+                                          ? "service area"
+                                          : "service areas"
+                                      } assigned`
+                                    : "No active service areas assigned"}
+                              </p>
+
+                              <p className="mt-0.5 text-[11px] text-[#85897E]">
+                                {serviceAreas.length > 0
+                                  ? "View your assigned collection coverage"
+                                  : "Contact your administrator for assignment details"}
+                              </p>
+                            </div>
+                          </div>
+
+                          {serviceAreasLoading ? (
+                            <Loader2
+                              size={17}
+                              className="shrink-0 animate-spin text-[#556349]"
+                            />
+                          ) : (
+                            <ChevronDown
+                              size={18}
+                              className={`shrink-0 text-[#85897E] transition-transform ${
+                                serviceAreasOpen ? "rotate-180" : ""
+                              }`}
+                            />
+                          )}
+                        </button>
+
+                        <AnimatePresence initial={false}>
+                          {serviceAreasOpen &&
+                            serviceAreas.length > 0 && (
+                              <motion.div
+                                initial={{ height: 0, opacity: 0 }}
+                                animate={{ height: "auto", opacity: 1 }}
+                                exit={{ height: 0, opacity: 0 }}
+                                transition={{ duration: 0.2 }}
+                                className="overflow-hidden"
+                              >
+                                <div className="space-y-2 border-t border-[#EAEAE4] bg-[#FAFAF7] p-3">
+                                  {serviceAreas.map((area) => (
+                                    <div
+                                      key={area.id}
+                                      className="flex items-start gap-3 rounded-xl border border-[#EAEAE4] bg-white p-3"
+                                    >
+                                      <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EEF2E9] text-[#556349]">
+                                        <Leaf size={15} />
+                                      </div>
+
+                                      <div className="min-w-0 flex-1">
+                                        <p className="text-sm font-semibold text-[#284615]">
+                                          {area.name}
+                                        </p>
+
+                                        <p className="mt-1 text-xs text-[#85897E]">
+                                          {[area.city, area.district]
+                                            .filter(Boolean)
+                                            .join(", ") ||
+                                            "Location details unavailable"}
+                                        </p>
+                                      </div>
+
+                                      <span className="mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-full bg-[#EEF2E9] px-2 py-1 text-[10px] font-semibold text-[#556349]">
+                                        <span className="h-1.5 w-1.5 rounded-full bg-[#556349]" />
+                                        Active
+                                      </span>
+                                    </div>
+                                  ))}
+                                </div>
+                              </motion.div>
+                            )}
+                        </AnimatePresence>
+                      </div>
+
+                      <p className="mt-2 text-[11px] leading-5 text-[#96998F]">
+                        Your assigned areas are managed by the EcoCycle
+                        administrator. You can view them here but cannot
+                        change your assignments.
+                      </p>
+                    </div>
                   </div>
                 </section>
 
@@ -925,7 +1097,8 @@ export default function OperatorProfilePage() {
                           Role-based access
                         </p>
                         <p className="mt-1 text-xs leading-5 text-[#85897E]">
-                          Your operator account has access to assigned collection and recycling tasks.
+                          Your operator account has access to assigned
+                          collection and recycling tasks.
                         </p>
                       </div>
                     </div>
@@ -939,7 +1112,8 @@ export default function OperatorProfilePage() {
                           Keep information updated
                         </p>
                         <p className="mt-1 text-xs leading-5 text-[#85897E]">
-                          Make sure your contact number is current so your team can reach you.
+                          Make sure your contact number is current so your
+                          team can reach you.
                         </p>
                       </div>
                     </div>
@@ -955,7 +1129,9 @@ export default function OperatorProfilePage() {
                     </p>
                   </div>
                   <p className="mt-2 text-xs leading-5 text-[#68745F]">
-                    Your account role is managed by the EcoCycle administrator. Profile editing does not change your access permissions.
+                    Your account role is managed by the EcoCycle
+                    administrator. Profile editing does not change your
+                    access permissions.
                   </p>
                 </div>
               </div>

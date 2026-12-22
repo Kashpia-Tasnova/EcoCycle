@@ -7,6 +7,7 @@ import {
   createOperator,
   deleteOperator,
   getAllOperators,
+  getMyActiveServiceAreas,
   updateOperator,
 } from "../controllers/operator.controller.js";
 
@@ -26,10 +27,7 @@ const router = Router();
 
 const { requireAuth, requireRole } = createAuthMiddleware();
 
-// -----------------------------------------------------------------------------
 // OPERATOR DASHBOARD
-// -----------------------------------------------------------------------------
-
 router.get(
   "/dashboard",
   requireAuth,
@@ -37,10 +35,15 @@ router.get(
   getOperatorDashboard
 );
 
-// -----------------------------------------------------------------------------
-// OPERATOR: ASSIGNED REQUESTS
-// -----------------------------------------------------------------------------
+// OPERATOR: MY ACTIVE ASSIGNED SERVICE AREAS
+router.get(
+  "/my-service-areas",
+  requireAuth,
+  requireRole("operator"),
+  getMyActiveServiceAreas
+);
 
+// OPERATOR: ASSIGNED REQUESTS
 router.get(
   "/requests",
   requireAuth,
@@ -55,7 +58,6 @@ router.get(
   getMyAssignedRequestById
 );
 
-// Schedule or reschedule a pickup.
 router.patch(
   "/requests/:id/schedule",
   requireAuth,
@@ -63,7 +65,6 @@ router.patch(
   scheduleAssignedRequest
 );
 
-// Record actual collected weights.
 router.patch(
   "/requests/:id/collect",
   requireAuth,
@@ -71,7 +72,6 @@ router.patch(
   recordAssignedRequestCollection
 );
 
-// Process recycling after customer payment.
 router.patch(
   "/requests/:id/process-recycling",
   requireAuth,
@@ -79,10 +79,7 @@ router.patch(
   processAssignedRequestRecycling
 );
 
-// -----------------------------------------------------------------------------
 // ADMIN: OPERATOR MANAGEMENT
-// -----------------------------------------------------------------------------
-
 router.get(
   "/",
   requireAuth,

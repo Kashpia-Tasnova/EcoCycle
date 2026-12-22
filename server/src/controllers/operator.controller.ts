@@ -1,3 +1,4 @@
+
 import type { Request, Response } from "express";
 import { ObjectId } from "mongodb";
 import { hashPassword } from "better-auth/crypto";
@@ -72,7 +73,10 @@ const getServiceAreaDetails = async (ids: ObjectId[] = []) => {
   }));
 };
 
-// Admin: retrieve all operators.
+// -----------------------------------------------------------------------------
+// ADMIN: RETRIEVE ALL OPERATORS
+// -----------------------------------------------------------------------------
+
 export const getAllOperators = async (
   _req: Request,
   res: Response
@@ -118,7 +122,10 @@ export const getAllOperators = async (
   }
 };
 
-// Admin: create a new operator using Better Auth.
+// -----------------------------------------------------------------------------
+// ADMIN: CREATE A NEW OPERATOR USING BETTER AUTH
+// -----------------------------------------------------------------------------
+
 export const createOperator = async (
   req: Request,
   res: Response
@@ -310,7 +317,10 @@ export const createOperator = async (
   }
 };
 
-// Admin: update operator information, password, active status, or service areas.
+// -----------------------------------------------------------------------------
+// ADMIN: UPDATE OPERATOR INFORMATION, PASSWORD, ACTIVE STATUS, OR SERVICE AREAS
+// -----------------------------------------------------------------------------
+
 export const updateOperator = async (
   req: Request,
   res: Response
@@ -448,7 +458,6 @@ export const updateOperator = async (
       return;
     }
 
-    // Update the existing user information first.
     if (Object.keys(updates).length > 0) {
       await collection.updateOne(
         {
@@ -464,8 +473,6 @@ export const updateOperator = async (
       );
     }
 
-    // Update the existing Better Auth credential if a new password
-    // was provided. Never store a plain-text password.
     if (newPassword) {
       const credentialAccount = await db.collection("account").findOne({
         userId: { $in: [operatorId, operatorId.toString()] },
@@ -496,8 +503,6 @@ export const updateOperator = async (
         }
       );
 
-      // Revoke existing sessions so the operator must sign in again
-      // using the newly updated password.
       await db.collection("session").deleteMany({
         userId: { $in: [operatorId, operatorId.toString()] },
       });
@@ -538,7 +543,10 @@ export const updateOperator = async (
   }
 };
 
-// Admin: delete an operator who has no assigned collection requests.
+// -----------------------------------------------------------------------------
+// ADMIN: DELETE AN OPERATOR WHO HAS NO ASSIGNED COLLECTION REQUESTS
+// -----------------------------------------------------------------------------
+
 export const deleteOperator = async (
   req: Request,
   res: Response
@@ -571,8 +579,6 @@ export const deleteOperator = async (
       return;
     }
 
-    // Preserve collection history by preventing deletion
-    // whenever any waste request references this operator.
     const assignedRequests = await db
       .collection("wasteRequests")
       .countDocuments({
@@ -588,7 +594,6 @@ export const deleteOperator = async (
       return;
     }
 
-    // Delete only after verifying the operator and request history.
     const deleteResult = await db.collection("user").deleteOne({
       _id: operatorId,
       role: "operator",
@@ -603,7 +608,6 @@ export const deleteOperator = async (
       return;
     }
 
-    // Remove Better Auth sessions and linked accounts.
     const userIdValues = [userId, operatorId];
 
     await db.collection("session").deleteMany({
@@ -624,6 +628,99 @@ export const deleteOperator = async (
     res.status(500).json({
       success: false,
       message: "Failed to delete operator.",
+    });
+  }
+};
+
+// -----------------------------------------------------------------------------
+// OPERATOR: GET ONLY THE ACTIVE SERVICE AREAS ASSIGNED TO THE LOGGED-IN OPERATOR
+// GET /api/operators/my-service-areas
+// -----------------------------------------------------------------------------
+
+export const getMyActiveServiceAreas = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    if (!req.user) {
+      res.status(401).json({
+        success: false,
+        message: "Authentication required.",
+      });
+      return;
+    }
+
+    if (!ObjectId.isValid(req.user.id)) {
+      res.status(401).json({
+        success: false,
+        message: "Invalid operator account.",
+      });
+      return;
+    }
+
+    const operator = await getOperatorCollection().findOne(
+      {
+        _id: new ObjectId(req.user.id),
+        role: "operator",
+      },
+      {
+        projection: {
+          serviceAreaIds: 1,
+        },
+      }
+    );
+
+    if (!operator) {
+      res.status(404).json({
+        success: false,
+        message: "Operator account not found.",
+      });
+      return;
+    }
+
+    const assignedIds = (operator.serviceAreaIds ?? []).filter(
+      (id): id is ObjectId => id instanceof ObjectId
+    );
+
+    if (assignedIds.length === 0) {
+      res.status(200).json({
+        success: true,
+        message: "No service areas are currently assigned.",
+        data: [],
+      });
+      return;
+    }
+
+    const areas = await getServiceAreaCollection()
+      .find({
+        _id: { $in: assignedIds },
+        isActive: true,
+      })
+      .project({
+        _id: 1,
+        name: 1,
+        city: 1,
+        district: 1,
+      })
+      .sort({ name: 1 })
+      .toArray();
+
+    res.status(200).json({
+      success: true,
+      message: "Assigned active service areas retrieved successfully.",
+      data: areas.map((area) => ({
+        id: area._id.toString(),
+        name: area.name,
+        city: area.city,
+        district: area.district,
+      })),
+    });
+  } catch (error) {
+    console.error("Get operator active service areas error:", error);
+
+    res.status(500).json({
+      success: false,
+      message: "Failed to retrieve your assigned service areas.",
     });
   }
 };
