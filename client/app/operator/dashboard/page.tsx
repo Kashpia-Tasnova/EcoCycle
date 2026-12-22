@@ -1507,9 +1507,23 @@ export default function OperatorDashboard() {
               </div>
             </section>
 
-            <footer className="pb-3 pt-1 text-center text-xs text-[#929589]">
-              © {new Date().getFullYear()} EcoCycle. Building a cleaner
-              tomorrow, together.
+            
+                        <footer className="grid grid-cols-1 items-center gap-3 border-t border-[#E8E6DC] pb-3 pt-5 text-center text-[11px] font-normal text-[#929589] sm:grid-cols-3">
+              <div className="hidden sm:block" />
+            
+              <p className="text-center">
+                © {new Date().getFullYear()} EcoCycle. Building a cleaner tomorrow,
+                together.
+              </p>
+            
+              <div className="flex justify-center sm:justify-end">
+                <Link
+                  href="/"
+                  className="text-[11px] font-normal text-[#929589] transition-colors hover:text-[#556349]"
+                >
+                  Public Website
+                </Link>
+              </div>
             </footer>
           </div>
         </main>

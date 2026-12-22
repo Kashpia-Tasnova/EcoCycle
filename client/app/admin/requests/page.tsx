@@ -1635,10 +1635,24 @@ export default function AdminRequestsPage() {
               )}
             </motion.section>
 
-            <footer className="mt-8 pb-3 text-center text-[10px] text-[#A0A496]">
-              © {new Date().getFullYear()} EcoCycle. Building a cleaner
-              tomorrow, together.
-            </footer>
+           {/* Footer */}
+<footer className="mx-4 mt-5 grid grid-cols-1 items-center gap-3 border-t border-[#E8E6DC] bg-[#FAF9F4] pb-3 pt-5 text-center text-[11px] font-normal text-[#929589] sm:mx-6 sm:grid-cols-[1fr_auto_1fr] lg:mx-8">
+  <div className="hidden sm:block" />
+
+  <p className="text-center sm:whitespace-nowrap">
+    © {new Date().getFullYear()} EcoCycle. Building a cleaner tomorrow,
+    together.
+  </p>
+
+  <div className="flex justify-center sm:justify-end">
+    <Link
+      href="/"
+      className="text-[11px] font-normal text-[#929589] transition-colors hover:text-[#556349]"
+    >
+      Public Website
+    </Link>
+  </div>
+</footer>
           </div>
         </main>
       </div>

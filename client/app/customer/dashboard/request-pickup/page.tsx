@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -9,7 +8,6 @@ import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import {
   Activity,
-  ArrowDownRight,
   ArrowLeft,
   ArrowRight,
   Bell,
@@ -399,14 +397,6 @@ export default function RequestPickupPage() {
       }, 0),
     [selectedCategories]
   );
-
-  const handleBack = () => {
-    if (window.history.length > 1) {
-      router.back();
-    } else {
-      router.push("/customer/dashboard");
-    }
-  };
 
   const handleLogout = async () => {
     try {
@@ -860,32 +850,6 @@ export default function RequestPickupPage() {
                 Manage your waste responsibly with EcoCycle.
               </p>
             </div>
-
-            <button
-              type="button"
-              onClick={handleBack}
-              className="mb-2 mt-5 flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-[#556349] transition hover:bg-[#F0F2EB] hover:text-[#284615]"
-            >
-              <ArrowLeft size={18} />
-              Back
-            </button>
-
-            <Link
-              href="/"
-              className="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-[#62685A] transition hover:bg-[#F5F4EF] hover:text-[#284615]"
-            >
-              <ArrowDownRight size={18} />
-              Public Website
-            </Link>
-
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-[#9A4B35] transition hover:bg-[#FBF0EC]"
-            >
-              <LogOut size={18} />
-              Log out
-            </button>
           </div>
         </aside>
 
@@ -963,38 +927,6 @@ export default function RequestPickupPage() {
                     );
                   })}
                 </nav>
-
-                <div className="mt-auto space-y-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      handleBack();
-                    }}
-                    className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-[#556349] transition hover:bg-[#F0F2EB] hover:text-[#284615]"
-                  >
-                    <ArrowLeft size={18} />
-                    Back
-                  </button>
-
-                  <Link
-                    href="/"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-[#62685A] hover:bg-[#F5F4EF]"
-                  >
-                    <ArrowDownRight size={18} />
-                    Public Website
-                  </Link>
-
-                  <button
-                    type="button"
-                    onClick={handleLogout}
-                    className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-[#9A4B35] hover:bg-[#FBF0EC]"
-                  >
-                    <LogOut size={18} />
-                    Log out
-                  </button>
-                </div>
               </motion.aside>
             </>
           )}
@@ -1065,7 +997,7 @@ export default function RequestPickupPage() {
                         />
 
                         <p className="mt-3 text-sm font-semibold text-[#556349]">
-                          You're all caught up
+                          You&apos;re all caught up
                         </p>
 
                         <p className="mt-1 text-xs text-[#929589]">
@@ -2142,10 +2074,23 @@ export default function RequestPickupPage() {
             </form>
 
             {/* Exact same customer dashboard footer */}
-            <footer className="pb-3 pt-1 text-center text-xs text-[#929589]">
-              © {new Date().getFullYear()} EcoCycle. Building a cleaner
-              tomorrow, together.
-            </footer>
+             <footer className="grid grid-cols-1 items-center gap-3 border-t border-[#E8E6DC] pb-3 pt-5 text-center text-[11px] font-normal text-[#929589] sm:grid-cols-3">
+                        <div className="hidden sm:block" />
+                      
+                        <p className="text-center">
+                          © {new Date().getFullYear()} EcoCycle. Building a cleaner tomorrow,
+                          together.
+                        </p>
+                      
+                        <div className="flex justify-center sm:justify-end">
+                          <Link
+                            href="/"
+                            className="text-[11px] font-normal text-[#929589] transition-colors hover:text-[#556349]"
+                          >
+                            Public Website
+                          </Link>
+                        </div>
+                      </footer>
           </div>
         </main>
       </div>

@@ -1734,10 +1734,24 @@ export default function AdminRecyclingCentersPage() {
               </>
             )}
           </main>
+{/* Footer */}
+<footer className="mx-4 mt-5 grid grid-cols-1 items-center gap-3 border-t border-[#E8E6DC] bg-[#FAF9F4] pb-3 pt-5 text-center text-[11px] font-normal text-[#929589] sm:mx-6 sm:grid-cols-3 lg:mx-8">
+  <div className="hidden sm:block" />
 
-           <footer className="border-t border-[#E8E6DC] pb-3 pt-5 text-center text-[11px] text-[#929589]">
-              © 2026 EcoCycle. Building a cleaner tomorrow, together.
-            </footer>
+  <p className="text-center">
+    © {new Date().getFullYear()} EcoCycle. Building a cleaner tomorrow,
+    together.
+  </p>
+
+  <div className="flex justify-center sm:justify-end">
+    <Link
+      href="/"
+      className="text-[11px] font-normal text-[#929589] transition-colors hover:text-[#556349]"
+    >
+      Public Website
+    </Link>
+  </div>
+</footer>
         </div>
       </div>
 

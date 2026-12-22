@@ -1159,17 +1159,25 @@ export default function OperatorProfilePage() {
           )}
         </main>
 
-        {/* Footer */}
-        <footer className="border-t border-[#EAEAE4] bg-white px-4 py-5 sm:px-7">
-          <div className="mx-auto flex max-w-[1400px] flex-col items-center justify-between gap-2 text-center sm:flex-row sm:text-left">
-            <p className="text-xs text-[#85897E]">
-              © {currentYear} EcoCycle. Building a cleaner tomorrow, together.
-            </p>
-            <p className="text-xs text-[#9A9D94]">
-              Operator Workspace
-            </p>
-          </div>
-        </footer>
+
+       {/* Footer */}
+<footer className="mx-4 mt-5 grid grid-cols-1 items-center gap-3 border-t border-[#E8E6DC] bg-[#FAF9F4] pb-3 pt-5 text-center text-[11px] font-normal text-[#929589] sm:mx-6 sm:grid-cols-3 lg:mx-8">
+  <div className="hidden sm:block" />
+
+  <p className="text-center">
+    © {new Date().getFullYear()} EcoCycle. Building a cleaner tomorrow,
+    together.
+  </p>
+
+  <div className="flex justify-center sm:justify-end">
+    <Link
+      href="/"
+      className="text-[11px] font-normal text-[#929589] transition-colors hover:text-[#556349]"
+    >
+      Public Website
+    </Link>
+  </div>
+</footer>
       </div>
     </div>
   );
@@ -1265,21 +1273,7 @@ function SidebarContent({
         </div>
       </div>
 
-      <div className="border-t border-[#EAEAE4] p-4">
-        <button
-          type="button"
-          onClick={onLogout}
-          disabled={signingOut}
-          className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-[#A34332] transition hover:bg-[#FFF3F0] disabled:opacity-60"
-        >
-          {signingOut ? (
-            <Loader2 size={18} className="animate-spin" />
-          ) : (
-            <LogOut size={18} />
-          )}
-          {signingOut ? "Signing out..." : "Logout"}
-        </button>
-      </div>
+   
     </>
   );
 }
