@@ -8,7 +8,10 @@ import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import {
   Activity,
+  AlertCircle,
   Bell,
+  Building2,
+  CalendarDays,
   CheckCircle2,
   ChevronDown,
   Clock3,
@@ -23,9 +26,6 @@ import {
   UserRound,
   Weight,
   X,
-  AlertCircle,
-  Building2,
-  CalendarDays,
 } from "lucide-react";
 import toast from "react-hot-toast";
 
@@ -98,6 +98,7 @@ interface AssignedRequest {
   status: string;
   paymentStatus?: string;
   createdAt?: string | Date;
+  updatedAt?: string | Date;
   recyclingCenterId?: string;
   recyclingNotes?: string;
 }
@@ -131,12 +132,10 @@ interface RecyclingWeightEntry {
   nonRecyclableWeightKg: string;
 }
 
+type RequestFilter = "ALL" | "PENDING" | "COMPLETED";
+
 const navigationItems = [
-  {
-    label: "Overview",
-    href: "/operator/dashboard",
-    icon: Activity,
-  },
+  { label: "Overview", href: "/operator/dashboard", icon: Activity },
   {
     label: "My Assigned Requests",
     href: "/operator/requests",
@@ -148,11 +147,7 @@ const navigationItems = [
     icon: Recycle,
     active: true,
   },
-  {
-    label: "My Profile",
-    href: "/operator/profile",
-    icon: UserRound,
-  },
+  { label: "My Profile", href: "/operator/profile", icon: UserRound },
 ];
 
 function getInitials(name: string) {
@@ -166,9 +161,7 @@ function getInitials(name: string) {
 
 function formatDate(value?: string | Date | null) {
   if (!value) return "Not available";
-
   const date = new Date(value);
-
   if (Number.isNaN(date.getTime())) return "Not available";
 
   return date.toLocaleDateString("en-US", {
@@ -180,9 +173,7 @@ function formatDate(value?: string | Date | null) {
 
 function formatDateTime(value?: string | Date | null) {
   if (!value) return "Not available";
-
   const date = new Date(value);
-
   if (Number.isNaN(date.getTime())) return "Not available";
 
   return date.toLocaleString("en-US", {
@@ -209,19 +200,6 @@ function formatCurrency(value?: number) {
     style: "currency",
     currency: "USD",
   }).format(value);
-}
-
-function getAddress(address?: RequestAddress) {
-  if (!address) return "Address unavailable";
-
-  return [
-    address.street,
-    address.area,
-    address.city,
-    address.postalCode,
-  ]
-    .filter(Boolean)
-    .join(", ") || "Address unavailable";
 }
 
 function getActualWeight(request: AssignedRequest) {
@@ -290,6 +268,7 @@ export default function OperatorRecyclingPage() {
   const [recyclingNotes, setRecyclingNotes] = useState("");
 
   const [search, setSearch] = useState("");
+  const [requestFilter, setRequestFilter] = useState<RequestFilter>("ALL");
   const [submitting, setSubmitting] = useState(false);
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -304,7 +283,6 @@ export default function OperatorRecyclingPage() {
       const response = await authenticatedFetch(
         "/api/recycling-centers/active"
       );
-
       const result: RecyclingCentersResponse = await response.json();
 
       if (!response.ok || !result.success) {
@@ -316,7 +294,6 @@ export default function OperatorRecyclingPage() {
       setRecyclingCenters(Array.isArray(result.data) ? result.data : []);
     } catch (err) {
       console.error("Load recycling centers error:", err);
-
       setCenterError(
         err instanceof Error
           ? err.message
@@ -326,6 +303,62 @@ export default function OperatorRecyclingPage() {
       setCentersLoading(false);
     }
   }, []);
+
+  const loadRequests = useCallback(async () => {
+    const [pendingResponse, completedResponse] = await Promise.all([
+      authenticatedFetch("/api/operators/requests?status=PAID&search="),
+      authenticatedFetch("/api/operators/requests?status=COMPLETED&search="),
+    ]);
+
+    if (pendingResponse.status === 401 || completedResponse.status === 401) {
+      toast.error("Your session has expired. Please log in again.");
+      router.replace("/login");
+      return;
+    }
+
+    if (!pendingResponse.ok || !completedResponse.ok) {
+      throw new Error("Unable to load your recycling requests.");
+    }
+
+    const [pendingResult, completedResult]: [
+      RequestsResponse,
+      RequestsResponse,
+    ] = await Promise.all([
+      pendingResponse.json(),
+      completedResponse.json(),
+    ]);
+
+    if (!pendingResult.success || !completedResult.success) {
+      throw new Error(
+        pendingResult.message ||
+          completedResult.message ||
+          "Unable to load your recycling requests."
+      );
+    }
+
+    const pending = Array.isArray(pendingResult.data)
+      ? pendingResult.data.filter(
+          (request) =>
+            request.status === "PAID" && request.paymentStatus === "PAID"
+        )
+      : [];
+
+    const completed = Array.isArray(completedResult.data)
+      ? completedResult.data.filter(
+          (request) => request.status === "COMPLETED"
+        )
+      : [];
+
+    const combined = [...pending, ...completed];
+
+    setRequests(combined);
+
+    setSelectedRequestId((current) =>
+      current && pending.some((request) => request._id === current)
+        ? current
+        : ""
+    );
+  }, [router]);
 
   const loadPageData = useCallback(async () => {
     try {
@@ -348,7 +381,8 @@ export default function OperatorRecyclingPage() {
 
       if (!profileResult.success || !profileResult.data) {
         throw new Error(
-          profileResult.message || "Unable to retrieve your account information."
+          profileResult.message ||
+            "Unable to retrieve your account information."
         );
       }
 
@@ -369,48 +403,9 @@ export default function OperatorRecyclingPage() {
 
       setProfile(profileResult.data);
 
-      const response = await authenticatedFetch(
-        "/api/operators/requests?status=PAID&search="
-      );
-
-      if (response.status === 401) {
-        toast.error("Your session has expired. Please log in again.");
-        router.replace("/login");
-        return;
-      }
-
-      if (!response.ok) {
-        throw new Error("Unable to load your paid assigned requests.");
-      }
-
-      const result: RequestsResponse = await response.json();
-
-      if (!result.success) {
-        throw new Error(
-          result.message || "Unable to load your paid assigned requests."
-        );
-      }
-
-      const paidRequests = Array.isArray(result.data)
-        ? result.data.filter(
-            (request) =>
-              request.status === "PAID" &&
-              request.paymentStatus === "PAID"
-          )
-        : [];
-
-      setRequests(paidRequests);
-
-      setSelectedRequestId((current) =>
-        current && paidRequests.some((request) => request._id === current)
-          ? current
-          : ""
-      );
-
-      await loadRecyclingCenters();
+      await Promise.all([loadRequests(), loadRecyclingCenters()]);
     } catch (err) {
       console.error("Operator recycling page error:", err);
-
       setError(
         err instanceof Error
           ? err.message
@@ -419,23 +414,47 @@ export default function OperatorRecyclingPage() {
     } finally {
       setLoading(false);
     }
-  }, [loadRecyclingCenters, router]);
+  }, [loadRecyclingCenters, loadRequests, router]);
 
   useEffect(() => {
     void loadPageData();
   }, [loadPageData]);
 
+  const pendingRequests = useMemo(
+    () =>
+      requests.filter(
+        (request) =>
+          request.status === "PAID" && request.paymentStatus === "PAID"
+      ),
+    [requests]
+  );
+
+  const completedRequests = useMemo(
+    () => requests.filter((request) => request.status === "COMPLETED"),
+    [requests]
+  );
+
   const selectedRequest = useMemo(
-    () => requests.find((request) => request._id === selectedRequestId) || null,
-    [requests, selectedRequestId]
+    () =>
+      pendingRequests.find((request) => request._id === selectedRequestId) ||
+      null,
+    [pendingRequests, selectedRequestId]
   );
 
   const filteredRequests = useMemo(() => {
     const keyword = search.trim().toLowerCase();
 
-    if (!keyword) return requests;
+    let filtered = requests;
 
-    return requests.filter((request) => {
+    if (requestFilter === "PENDING") {
+      filtered = pendingRequests;
+    } else if (requestFilter === "COMPLETED") {
+      filtered = completedRequests;
+    }
+
+    if (!keyword) return filtered;
+
+    return filtered.filter((request) => {
       const requestNumber = request.requestNumber?.toLowerCase() || "";
       const customerName = request.customer?.name?.toLowerCase() || "";
       const customerEmail = request.customer?.email?.toLowerCase() || "";
@@ -448,7 +467,7 @@ export default function OperatorRecyclingPage() {
         city.includes(keyword)
       );
     });
-  }, [requests, search]);
+  }, [requests, requestFilter, pendingRequests, completedRequests, search]);
 
   const recyclingTotals = useMemo(
     () =>
@@ -484,6 +503,11 @@ export default function OperatorRecyclingPage() {
   };
 
   const handleSelectRequest = (request: AssignedRequest) => {
+    if (request.status !== "PAID") {
+      toast.error("This request has already completed recycling.");
+      return;
+    }
+
     if (!request.items?.length) {
       toast.error(
         "This request does not contain category-wise items and cannot be processed."
@@ -497,6 +521,13 @@ export default function OperatorRecyclingPage() {
     setRecyclingNotes(request.recyclingNotes || "");
 
     window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const closeForm = () => {
+    setSelectedRequestId("");
+    setSelectedRecyclingCenter("");
+    setRecyclingEntries([]);
+    setRecyclingNotes("");
   };
 
   const handleLogout = async () => {
@@ -528,9 +559,7 @@ export default function OperatorRecyclingPage() {
     }
 
     if (!selectedRequest.items?.length) {
-      toast.error(
-        "Recycling processing requires category-wise request items."
-      );
+      toast.error("Recycling processing requires category-wise request items.");
       return;
     }
 
@@ -615,9 +644,7 @@ export default function OperatorRecyclingPage() {
         `/api/operators/requests/${selectedRequest._id}/process-recycling`,
         {
           method: "PATCH",
-          headers: {
-            "Content-Type": "application/json",
-          },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             recyclingCenterId: selectedRecyclingCenter,
             items: payloadItems,
@@ -636,17 +663,13 @@ export default function OperatorRecyclingPage() {
 
       toast.success("Recycling processing completed successfully.");
 
-      setRequests((current) =>
-        current.filter((request) => request._id !== selectedRequest._id)
-      );
+      closeForm();
 
-      setSelectedRequestId("");
-      setSelectedRecyclingCenter("");
-      setRecyclingEntries([]);
-      setRecyclingNotes("");
+      // Reload both pending and completed requests so the processed request
+      // moves into the Completed list instead of disappearing.
+      await loadRequests();
     } catch (err) {
       console.error("Recycling processing error:", err);
-
       toast.error(
         err instanceof Error
           ? err.message
@@ -668,13 +691,10 @@ export default function OperatorRecyclingPage() {
           <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-[#F5F4EF] text-[#284615]">
             <AlertCircle size={28} />
           </div>
-
           <h1 className="mt-6 text-2xl font-bold text-[#1B1C19]">
             Recycling management unavailable
           </h1>
-
           <p className="mt-3 text-sm leading-6 text-[#74796D]">{error}</p>
-
           <button
             type="button"
             onClick={() => void loadPageData()}
@@ -687,9 +707,7 @@ export default function OperatorRecyclingPage() {
     );
   }
 
-  if (!profile) {
-    return <PageSkeleton />;
-  }
+  if (!profile) return <PageSkeleton />;
 
   return (
     <div className="min-h-screen bg-[#FAF9F4] text-[#1B1C19]">
@@ -705,7 +723,6 @@ export default function OperatorRecyclingPage() {
               priority
               className="h-11 w-11 object-contain"
             />
-
             <span className="text-xl font-extrabold tracking-tight text-[#284615]">
               EcoCycle
             </span>
@@ -715,11 +732,9 @@ export default function OperatorRecyclingPage() {
             <p className="mb-4 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-[#929589]">
               Operator Workspace
             </p>
-
             <nav className="space-y-1.5">
               {navigationItems.map((item) => {
                 const Icon = item.icon;
-
                 return (
                   <Link
                     key={item.label}
@@ -732,7 +747,6 @@ export default function OperatorRecyclingPage() {
                   >
                     <Icon size={18} />
                     {item.label}
-
                     {item.active && (
                       <span className="ml-auto h-1.5 w-1.5 rounded-full bg-white" />
                     )}
@@ -746,11 +760,9 @@ export default function OperatorRecyclingPage() {
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#E6EBDD] text-[#284615]">
               <Leaf size={19} />
             </div>
-
             <p className="mt-3 text-sm font-bold text-[#284615]">
               Every pickup makes a difference.
             </p>
-
             <p className="mt-1 text-xs leading-5 text-[#74796D]">
               Collect responsibly and help build cleaner communities.
             </p>
@@ -770,7 +782,6 @@ export default function OperatorRecyclingPage() {
                 onClick={() => setMobileMenuOpen(false)}
                 className="fixed inset-0 z-40 bg-black/40 lg:hidden"
               />
-
               <motion.aside
                 initial={{ x: -280 }}
                 animate={{ x: 0 }}
@@ -791,12 +802,10 @@ export default function OperatorRecyclingPage() {
                       height={44}
                       className="h-11 w-11 object-contain"
                     />
-
                     <span className="text-xl font-extrabold text-[#284615]">
                       EcoCycle
                     </span>
                   </Link>
-
                   <button
                     type="button"
                     onClick={() => setMobileMenuOpen(false)}
@@ -810,11 +819,9 @@ export default function OperatorRecyclingPage() {
                 <p className="mb-4 mt-10 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-[#929589]">
                   Operator Workspace
                 </p>
-
                 <nav className="space-y-1.5">
                   {navigationItems.map((item) => {
                     const Icon = item.icon;
-
                     return (
                       <Link
                         key={item.label}
@@ -837,7 +844,6 @@ export default function OperatorRecyclingPage() {
           )}
         </AnimatePresence>
 
-        {/* Main content */}
         <main className="min-w-0 flex-1">
           {/* Header */}
           <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8E6DC] bg-[#FAF9F4]/95 px-5 backdrop-blur-md md:px-8">
@@ -850,14 +856,12 @@ export default function OperatorRecyclingPage() {
               >
                 <Menu size={22} />
               </button>
-
               <div>
                 <p className="text-lg font-bold text-[#1B1C19]">
                   Recycling Management
                 </p>
-
                 <p className="hidden text-xs text-[#74796D] sm:block">
-                  Process paid collection requests and record recycling weights
+                  Track pending and completed recycling work
                 </p>
               </div>
             </div>
@@ -876,7 +880,6 @@ export default function OperatorRecyclingPage() {
                 >
                   <Bell size={19} />
                 </button>
-
                 <AnimatePresence>
                   {notificationsOpen && (
                     <motion.div
@@ -888,14 +891,11 @@ export default function OperatorRecyclingPage() {
                       <h3 className="font-bold text-[#1B1C19]">
                         Notifications
                       </h3>
-
                       <div className="py-8 text-center">
                         <Bell size={25} className="mx-auto text-[#A3A797]" />
-
                         <p className="mt-3 text-sm font-semibold text-[#556349]">
                           No notifications available
                         </p>
-
                         <p className="mt-1 text-xs text-[#929589]">
                           New assignment updates will appear here.
                         </p>
@@ -928,23 +928,19 @@ export default function OperatorRecyclingPage() {
                       getInitials(profile.name)
                     )}
                   </div>
-
                   <div className="hidden text-left sm:block">
                     <p className="max-w-[130px] truncate text-xs font-bold text-[#1B1C19]">
                       {profile.name}
                     </p>
-
                     <p className="text-[10px] capitalize text-[#74796D]">
                       Operator
                     </p>
                   </div>
-
                   <ChevronDown
                     size={15}
                     className="hidden text-[#74796D] sm:block"
                   />
                 </button>
-
                 <AnimatePresence>
                   {profileMenuOpen && (
                     <motion.div
@@ -957,12 +953,10 @@ export default function OperatorRecyclingPage() {
                         <p className="truncate text-sm font-bold text-[#1B1C19]">
                           {profile.name}
                         </p>
-
                         <p className="truncate text-xs text-[#74796D]">
                           {profile.email}
                         </p>
                       </div>
-
                       <Link
                         href="/operator/profile"
                         onClick={() => setProfileMenuOpen(false)}
@@ -971,7 +965,6 @@ export default function OperatorRecyclingPage() {
                         <UserRound size={16} />
                         My Profile
                       </Link>
-
                       <button
                         type="button"
                         onClick={handleLogout}
@@ -988,40 +981,33 @@ export default function OperatorRecyclingPage() {
           </header>
 
           <div className="mx-auto max-w-[1500px] space-y-7 px-5 py-8 md:px-8 md:py-10">
-            {/* Page introduction */}
+            {/* Introduction */}
             <section className="relative isolate overflow-hidden rounded-[24px] bg-[#284615] px-6 py-7 text-white shadow-sm sm:px-8 lg:px-10">
               <div className="pointer-events-none absolute -right-12 -top-24 -z-10 h-72 w-72 rounded-full border-[38px] border-white/[0.06]" />
-
               <div className="relative flex flex-col justify-between gap-5 md:flex-row md:items-center">
                 <div className="max-w-2xl">
                   <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[11px] font-semibold tracking-wide text-[#E4EBD9]">
                     <Recycle size={13} />
                     RECYCLING WORKSPACE
                   </div>
-
                   <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
                     Recycling Management
                   </h1>
-
                   <p className="mt-3 text-sm leading-6 text-white/75">
-                    Select a paid collection request, choose an active
-                    recycling center, and record how each waste category was
-                    sorted.
+                    Process paid collection requests and keep track of every
+                    completed recycling activity.
                   </p>
-
                   <div className="mt-5 flex flex-wrap items-center gap-3">
                     <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold text-[#E4EBD9]">
                       <CheckCircle2 size={14} />
                       Payment verified
                     </span>
-
                     <span className="text-xs text-white/70">
-                      {requests.length} request
-                      {requests.length === 1 ? "" : "s"} ready for processing
+                      {pendingRequests.length} pending ·{" "}
+                      {completedRequests.length} completed
                     </span>
                   </div>
                 </div>
-
                 <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-white/10 text-[#E4EBD9]">
                   <Recycle size={30} />
                 </div>
@@ -1031,7 +1017,6 @@ export default function OperatorRecyclingPage() {
             {error && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-100 bg-red-50 p-4">
                 <p className="text-sm text-red-700">{error}</p>
-
                 <button
                   type="button"
                   onClick={() => void loadPageData()}
@@ -1043,23 +1028,38 @@ export default function OperatorRecyclingPage() {
             )}
 
             {/* Summary cards */}
-            <section className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div className="rounded-2xl border border-[#E8E6DC] bg-white p-5">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F0F2EB] text-[#284615]">
-                    <PackageCheck size={19} />
+                    <Clock3 size={19} />
                   </div>
-                  <span className="rounded-full bg-[#EDF2E8] px-3 py-1 text-[10px] font-bold text-[#45652E]">
-                    PAID
+                  <span className="rounded-full bg-amber-50 px-3 py-1 text-[10px] font-bold text-amber-700">
+                    PENDING
                   </span>
                 </div>
-
                 <p className="mt-4 text-xs font-semibold text-[#74796D]">
-                  Requests awaiting recycling
+                  Awaiting recycling
                 </p>
-
                 <p className="mt-1 text-2xl font-extrabold text-[#284615]">
-                  {requests.length}
+                  {pendingRequests.length}
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-[#E8E6DC] bg-white p-5">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#EDF2E8] text-[#45652E]">
+                    <CheckCircle2 size={19} />
+                  </div>
+                  <span className="rounded-full bg-[#EDF2E8] px-3 py-1 text-[10px] font-bold text-[#45652E]">
+                    COMPLETED
+                  </span>
+                </div>
+                <p className="mt-4 text-xs font-semibold text-[#74796D]">
+                  Completed recycling
+                </p>
+                <p className="mt-1 text-2xl font-extrabold text-[#284615]">
+                  {completedRequests.length}
                 </p>
               </div>
 
@@ -1072,11 +1072,9 @@ export default function OperatorRecyclingPage() {
                     ACTIVE
                   </span>
                 </div>
-
                 <p className="mt-4 text-xs font-semibold text-[#74796D]">
                   Available recycling centers
                 </p>
-
                 <p className="mt-1 text-2xl font-extrabold text-[#284615]">
                   {recyclingCenters.length}
                 </p>
@@ -1088,15 +1086,13 @@ export default function OperatorRecyclingPage() {
               <div className="mb-5 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                 <div>
                   <h2 className="font-bold text-[#1B1C19]">
-                    Paid assigned requests
+                    Recycling requests
                   </h2>
-
                   <p className="mt-1 text-xs text-[#929589]">
-                    Only requests assigned to you with confirmed payment are
-                    shown here.
+                    View requests awaiting recycling and requests already
+                    completed.
                   </p>
                 </div>
-
                 <button
                   type="button"
                   onClick={() => void loadPageData()}
@@ -1111,12 +1107,56 @@ export default function OperatorRecyclingPage() {
                 </button>
               </div>
 
+              {/* Status filters */}
+              <div className="mb-5 flex flex-wrap gap-2">
+                {(
+                  [
+                    {
+                      value: "ALL",
+                      label: "All requests",
+                      count: requests.length,
+                    },
+                    {
+                      value: "PENDING",
+                      label: "Pending",
+                      count: pendingRequests.length,
+                    },
+                    {
+                      value: "COMPLETED",
+                      label: "Completed",
+                      count: completedRequests.length,
+                    },
+                  ] as const
+                ).map((filter) => (
+                  <button
+                    key={filter.value}
+                    type="button"
+                    onClick={() => setRequestFilter(filter.value)}
+                    className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition ${
+                      requestFilter === filter.value
+                        ? "bg-[#284615] text-white"
+                        : "border border-[#E8E6DC] bg-white text-[#62685A] hover:bg-[#F5F4EF]"
+                    }`}
+                  >
+                    {filter.label}
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] ${
+                        requestFilter === filter.value
+                          ? "bg-white/15 text-white"
+                          : "bg-[#F0F2EB] text-[#45652E]"
+                      }`}
+                    >
+                      {filter.count}
+                    </span>
+                  </button>
+                ))}
+              </div>
+
               <div className="relative mb-5">
                 <Search
                   size={17}
                   className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#929589]"
                 />
-
                 <input
                   type="search"
                   value={search}
@@ -1139,7 +1179,25 @@ export default function OperatorRecyclingPage() {
                 <div className="space-y-3">
                   {filteredRequests.map((request) => {
                     const isSelected = selectedRequestId === request._id;
+                    const isCompleted = request.status === "COMPLETED";
                     const actualWeight = getActualWeight(request);
+                    const center = recyclingCenters.find(
+                      (item) => item._id === request.recyclingCenterId
+                    );
+
+                    const recyclableWeight =
+                      request.items?.reduce(
+                        (total, item) =>
+                          total + (item.recyclableWeightKg || 0),
+                        0
+                      ) || 0;
+
+                    const nonRecyclableWeight =
+                      request.items?.reduce(
+                        (total, item) =>
+                          total + (item.nonRecyclableWeightKg || 0),
+                        0
+                      ) || 0;
 
                     return (
                       <div
@@ -1147,7 +1205,9 @@ export default function OperatorRecyclingPage() {
                         className={`rounded-xl border p-4 transition ${
                           isSelected
                             ? "border-[#9CAF88] bg-[#F7F9F4]"
-                            : "border-[#EEEDE6] bg-white hover:border-[#C8D0BE]"
+                            : isCompleted
+                              ? "border-[#DCE7D3] bg-[#FBFCF9]"
+                              : "border-[#EEEDE6] bg-white hover:border-[#C8D0BE]"
                         }`}
                       >
                         <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
@@ -1156,10 +1216,17 @@ export default function OperatorRecyclingPage() {
                               <p className="break-all text-sm font-bold text-[#35412E]">
                                 {request.requestNumber || "Collection request"}
                               </p>
-
-                              <span className="rounded-full border border-emerald-100 bg-emerald-50 px-2.5 py-1 text-[9px] font-bold text-emerald-700">
-                                PAID
-                              </span>
+                              {isCompleted ? (
+                                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-100 bg-emerald-50 px-2.5 py-1 text-[9px] font-bold text-emerald-700">
+                                  <CheckCircle2 size={11} />
+                                  COMPLETED
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 rounded-full border border-amber-100 bg-amber-50 px-2.5 py-1 text-[9px] font-bold text-amber-700">
+                                  <Clock3 size={11} />
+                                  PENDING RECYCLING
+                                </span>
+                              )}
                             </div>
 
                             <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -1171,7 +1238,6 @@ export default function OperatorRecyclingPage() {
                                   {request.customer?.name || "Customer"}
                                 </p>
                               </div>
-
                               <div>
                                 <p className="text-[10px] font-bold uppercase tracking-wide text-[#929589]">
                                   Collection date
@@ -1180,7 +1246,6 @@ export default function OperatorRecyclingPage() {
                                   {formatDateTime(request.collectionDate)}
                                 </p>
                               </div>
-
                               <div>
                                 <p className="text-[10px] font-bold uppercase tracking-wide text-[#929589]">
                                   Actual weight
@@ -1196,16 +1261,50 @@ export default function OperatorRecyclingPage() {
                                 <MapPin size={13} />
                                 {request.address?.city || "City unavailable"}
                               </span>
-
                               <span className="inline-flex items-center gap-1.5">
                                 <CalendarDays size={13} />
                                 Submitted {formatDate(request.createdAt)}
                               </span>
-
                               <span>
                                 {request.items?.length || 0} waste categories
                               </span>
                             </div>
+
+                            {isCompleted && (
+                              <div className="mt-4 grid grid-cols-1 gap-3 rounded-xl bg-[#F0F2EB] p-3 sm:grid-cols-3">
+                                <div>
+                                  <p className="text-[10px] font-bold uppercase tracking-wide text-[#929589]">
+                                    Recycling center
+                                  </p>
+                                  <p className="mt-1 text-xs font-bold text-[#35412E]">
+                                    {center?.name || "Center assigned"}
+                                  </p>
+                                </div>
+                                <div>
+                                  <p className="text-[10px] font-bold uppercase tracking-wide text-[#929589]">
+                                    Recyclable
+                                  </p>
+                                  <p className="mt-1 text-xs font-bold text-[#45652E]">
+                                    {formatNumber(recyclableWeight)} kg
+                                  </p>
+                                </div>
+                                <div>
+                                  <p className="text-[10px] font-bold uppercase tracking-wide text-[#929589]">
+                                    Non-recyclable
+                                  </p>
+                                  <p className="mt-1 text-xs font-bold text-[#9A6B31]">
+                                    {formatNumber(nonRecyclableWeight)} kg
+                                  </p>
+                                </div>
+                              </div>
+                            )}
+
+                            {isCompleted && request.recyclingNotes && (
+                              <p className="mt-3 rounded-lg border border-[#E8E6DC] bg-white px-3 py-2 text-xs leading-5 text-[#68745D]">
+                                <span className="font-bold">Processing notes: </span>
+                                {request.recyclingNotes}
+                              </p>
+                            )}
                           </div>
 
                           <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -1216,18 +1315,25 @@ export default function OperatorRecyclingPage() {
                               View request
                             </Link>
 
-                            <button
-                              type="button"
-                              onClick={() => handleSelectRequest(request)}
-                              className={`inline-flex h-10 items-center justify-center gap-2 rounded-xl px-4 text-xs font-semibold transition ${
-                                isSelected
-                                  ? "border border-[#C8D0BE] bg-[#EDF2E8] text-[#45652E]"
-                                  : "bg-[#284615] text-white hover:bg-[#3F5E2A]"
-                              }`}
-                            >
-                              <Recycle size={14} />
-                              {isSelected ? "Selected" : "Process recycling"}
-                            </button>
+                            {isCompleted ? (
+                              <span className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#EDF2E8] px-4 text-xs font-bold text-[#45652E]">
+                                <CheckCircle2 size={14} />
+                                Processed
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => handleSelectRequest(request)}
+                                className={`inline-flex h-10 items-center justify-center gap-2 rounded-xl px-4 text-xs font-semibold transition ${
+                                  isSelected
+                                    ? "border border-[#C8D0BE] bg-[#EDF2E8] text-[#45652E]"
+                                    : "bg-[#284615] text-white hover:bg-[#3F5E2A]"
+                                }`}
+                              >
+                                <Recycle size={14} />
+                                {isSelected ? "Selected" : "Process recycling"}
+                              </button>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -1237,21 +1343,30 @@ export default function OperatorRecyclingPage() {
               ) : (
                 <div className="rounded-xl border border-dashed border-[#DCE2D5] bg-[#FAF9F4] px-5 py-12 text-center">
                   <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#EDF2E8] text-[#45652E]">
-                    <PackageCheck size={25} />
+                    {requestFilter === "COMPLETED" ? (
+                      <CheckCircle2 size={25} />
+                    ) : (
+                      <PackageCheck size={25} />
+                    )}
                   </div>
-
                   <h3 className="mt-4 text-base font-bold text-[#35412E]">
                     {search.trim()
                       ? "No matching requests"
-                      : "No paid requests awaiting recycling"}
+                      : requestFilter === "COMPLETED"
+                        ? "No completed recycling requests"
+                        : requestFilter === "PENDING"
+                          ? "No pending recycling requests"
+                          : "No recycling requests found"}
                   </h3>
-
                   <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#929589]">
                     {search.trim()
                       ? "Try another search term to find an assigned request."
-                      : "When a customer completes payment for an assigned collection, that request will appear here for recycling processing."}
+                      : requestFilter === "COMPLETED"
+                        ? "Requests will appear here after you complete their recycling process."
+                        : requestFilter === "PENDING"
+                          ? "Paid assigned requests that need recycling will appear here."
+                          : "Paid and completed assigned requests will appear here."}
                   </p>
-
                   {search.trim() && (
                     <button
                       type="button"
@@ -1265,7 +1380,7 @@ export default function OperatorRecyclingPage() {
               )}
             </section>
 
-            {/* Recycling form */}
+            {/* Recycling form - pending requests only */}
             {selectedRequest && (
               <section
                 id="recycling-form"
@@ -1276,26 +1391,18 @@ export default function OperatorRecyclingPage() {
                     <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EDF2E8] text-[#45652E]">
                       <Recycle size={20} />
                     </div>
-
                     <div>
                       <h2 className="font-bold text-[#1B1C19]">
                         Process recycling
                       </h2>
-
                       <p className="mt-1 text-xs text-[#929589]">
                         {selectedRequest.requestNumber || "Selected request"}
                       </p>
                     </div>
                   </div>
-
                   <button
                     type="button"
-                    onClick={() => {
-                      setSelectedRequestId("");
-                      setSelectedRecyclingCenter("");
-                      setRecyclingEntries([]);
-                      setRecyclingNotes("");
-                    }}
+                    onClick={closeForm}
                     className="self-start rounded-lg px-3 py-2 text-xs font-semibold text-[#74796D] transition hover:bg-[#F5F4EF] hover:text-[#284615]"
                   >
                     Close form
@@ -1308,17 +1415,14 @@ export default function OperatorRecyclingPage() {
                       size={18}
                       className="mt-0.5 shrink-0 text-[#45652E]"
                     />
-
                     <div>
                       <p className="text-xs font-bold text-[#45652E]">
                         Payment verified
                       </p>
-
                       <p className="mt-1 text-xs leading-5 text-[#68745D]">
-                        This request has been paid. Select the recycling center
-                        and enter the recyclable and non-recyclable weight for
-                        every category. Both weights must add up to the actual
-                        collected weight.
+                        Select the recycling center and enter recyclable and
+                        non-recyclable weight for every category. Both weights
+                        must add up to the actual collected weight.
                       </p>
                     </div>
                   </div>
@@ -1333,7 +1437,6 @@ export default function OperatorRecyclingPage() {
                       {selectedRequest.customer?.name || "Customer"}
                     </p>
                   </div>
-
                   <div className="rounded-xl bg-[#FAF9F4] p-4">
                     <p className="text-[10px] font-bold uppercase tracking-wide text-[#929589]">
                       Actual collected weight
@@ -1342,7 +1445,6 @@ export default function OperatorRecyclingPage() {
                       {formatNumber(totalCollectedWeight)} kg
                     </p>
                   </div>
-
                   <div className="rounded-xl bg-[#F0F2EB] p-4">
                     <p className="text-[10px] font-bold uppercase tracking-wide text-[#68745D]">
                       Final fee
@@ -1373,7 +1475,6 @@ export default function OperatorRecyclingPage() {
                       >
                         Recycling center
                       </label>
-
                       <select
                         id="recyclingCenter"
                         value={selectedRecyclingCenter}
@@ -1389,7 +1490,6 @@ export default function OperatorRecyclingPage() {
                             ? "Loading recycling centers..."
                             : "Select a recycling center"}
                         </option>
-
                         {recyclingCenters.map((center) => (
                           <option key={center._id} value={center._id}>
                             {center.name} — {center.city}
@@ -1400,7 +1500,6 @@ export default function OperatorRecyclingPage() {
                       {centerError && (
                         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                           <p className="text-xs text-red-600">{centerError}</p>
-
                           <button
                             type="button"
                             onClick={() => void loadRecyclingCenters()}
@@ -1426,20 +1525,16 @@ export default function OperatorRecyclingPage() {
                             const center = recyclingCenters.find(
                               (item) => item._id === selectedRecyclingCenter
                             );
-
                             if (!center) return null;
-
                             return (
                               <>
                                 <p className="text-sm font-bold text-[#35412E]">
                                   {center.name}
                                 </p>
-
                                 <p className="mt-1 text-xs text-[#74796D]">
                                   {center.address}, {center.city},{" "}
                                   {center.district}
                                 </p>
-
                                 {center.acceptedMaterials?.length ? (
                                   <p className="mt-2 text-xs text-[#68745D]">
                                     Accepted materials:{" "}
@@ -1453,13 +1548,12 @@ export default function OperatorRecyclingPage() {
                       )}
                     </div>
 
-                    {/* Category-wise weights */}
+                    {/* Category weights */}
                     <div>
                       <div className="mb-3">
                         <h3 className="text-sm font-bold text-[#35412E]">
                           Category-wise recycling weights
                         </h3>
-
                         <p className="mt-1 text-xs leading-5 text-[#929589]">
                           For every category, recyclable and non-recyclable
                           weights must equal its actual collected weight.
@@ -1472,7 +1566,6 @@ export default function OperatorRecyclingPage() {
                             (candidate) =>
                               candidate.categoryId === item.categoryId
                           );
-
                           const recyclable = Number(
                             entry?.recyclableWeightKg || 0
                           );
@@ -1481,7 +1574,6 @@ export default function OperatorRecyclingPage() {
                           );
                           const collected = item.actualWeightKg || 0;
                           const total = recyclable + nonRecyclable;
-
                           const isBalanced =
                             entry?.recyclableWeightKg !== "" &&
                             entry?.nonRecyclableWeightKg !== "" &&
@@ -1496,7 +1588,6 @@ export default function OperatorRecyclingPage() {
                                 <p className="text-sm font-bold text-[#35412E]">
                                   {item.categoryName || `Category ${index + 1}`}
                                 </p>
-
                                 <span className="rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-[#556349]">
                                   Collected: {formatNumber(collected)} kg
                                 </span>
@@ -1510,7 +1601,6 @@ export default function OperatorRecyclingPage() {
                                   >
                                     Recyclable weight (kg)
                                   </label>
-
                                   <input
                                     id={`recyclable-${index}`}
                                     type="number"
@@ -1531,7 +1621,6 @@ export default function OperatorRecyclingPage() {
                                     className="h-11 w-full rounded-xl border border-[#E8E6DC] bg-white px-3 text-sm text-[#35412E] outline-none transition focus:border-[#78945F] focus:ring-2 focus:ring-[#78945F]/10"
                                   />
                                 </div>
-
                                 <div>
                                   <label
                                     htmlFor={`non-recyclable-${index}`}
@@ -1539,7 +1628,6 @@ export default function OperatorRecyclingPage() {
                                   >
                                     Non-recyclable weight (kg)
                                   </label>
-
                                   <input
                                     id={`non-recyclable-${index}`}
                                     type="number"
@@ -1570,7 +1658,6 @@ export default function OperatorRecyclingPage() {
                                 <span className="text-xs font-semibold text-[#62685A]">
                                   Combined weight: {formatNumber(total)} kg
                                 </span>
-
                                 <span
                                   className={`text-xs font-bold ${
                                     isBalanced
@@ -1594,7 +1681,6 @@ export default function OperatorRecyclingPage() {
                       <p className="text-xs font-bold text-[#556349]">
                         Recycling totals
                       </p>
-
                       <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <div>
                           <p className="text-[10px] font-semibold uppercase tracking-wide text-[#929589]">
@@ -1604,7 +1690,6 @@ export default function OperatorRecyclingPage() {
                             {formatNumber(recyclingTotals.recyclable)} kg
                           </p>
                         </div>
-
                         <div>
                           <p className="text-[10px] font-semibold uppercase tracking-wide text-[#929589]">
                             Total non-recyclable
@@ -1616,7 +1701,7 @@ export default function OperatorRecyclingPage() {
                       </div>
                     </div>
 
-                    {/* Processing notes */}
+                    {/* Notes */}
                     <div>
                       <label
                         htmlFor="recyclingNotes"
@@ -1624,7 +1709,6 @@ export default function OperatorRecyclingPage() {
                       >
                         Processing notes (optional)
                       </label>
-
                       <textarea
                         id="recyclingNotes"
                         rows={4}
@@ -1644,12 +1728,10 @@ export default function OperatorRecyclingPage() {
                           size={18}
                           className="mt-0.5 shrink-0 text-[#45652E]"
                         />
-
                         <div>
                           <p className="text-xs font-bold text-[#45652E]">
                             Before completing this request
                           </p>
-
                           <p className="mt-1 text-xs leading-5 text-[#68745D]">
                             Confirm that every category has been sorted
                             correctly. The combined recyclable and
@@ -1665,7 +1747,6 @@ export default function OperatorRecyclingPage() {
                         Completing recycling will change this request status to
                         COMPLETED.
                       </p>
-
                       <button
                         type="submit"
                         disabled={
