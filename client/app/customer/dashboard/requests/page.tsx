@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -334,6 +335,9 @@ export default function CustomerRequestsPage() {
   const [selectedRequest, setSelectedRequest] =
     useState<WasteRequest | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [checkoutLoadingId, setCheckoutLoadingId] = useState<string | null>(
+    null,
+  );
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
@@ -499,6 +503,52 @@ export default function CustomerRequestsPage() {
       );
     } finally {
       setDetailLoading(false);
+    }
+  };
+
+  const handlePayNow = async (request: WasteRequest) => {
+    if (checkoutLoadingId) return;
+
+    setCheckoutLoadingId(request._id);
+
+    try {
+      const response = await authenticatedFetch(
+        "/api/payments/checkout-session",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            requestId: request._id,
+          }),
+        },
+      );
+
+      if (response.status === 401) {
+        toast.error("Your session has expired. Please log in again.");
+        router.replace("/login");
+        return;
+      }
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success || !result.checkoutUrl) {
+        throw new Error(
+          result.message || "Unable to start your payment. Please try again.",
+        );
+      }
+
+      toast.success("Redirecting you to secure Stripe Checkout...");
+      window.location.assign(result.checkoutUrl);
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Something went wrong while starting your payment.",
+      );
+    } finally {
+      setCheckoutLoadingId(null);
     }
   };
 
@@ -1282,20 +1332,47 @@ export default function CustomerRequestsPage() {
                           </div>
                         </div>
 
-                        <div className="mt-3 flex items-center justify-between border-t border-[#F0EFE9] pt-3">
-                          <span className="text-[9px] font-semibold text-[#929589]">
-                            Payment status
-                          </span>
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-[#F0EFE9] pt-3">
+                          <div className="flex items-center gap-2">
+                            <span className="text-[9px] font-semibold text-[#929589]">
+                              Payment status
+                            </span>
 
-                          <span
-                            className="rounded-full px-2.5 py-1 text-[9px] font-bold"
-                            style={{
-                              color: payment.color,
-                              backgroundColor: payment.background,
-                            }}
-                          >
-                            {payment.label}
-                          </span>
+                            <span
+                              className="rounded-full px-2.5 py-1 text-[9px] font-bold"
+                              style={{
+                                color: payment.color,
+                                backgroundColor: payment.background,
+                              }}
+                            >
+                              {payment.label}
+                            </span>
+                          </div>
+
+                          {request.status === "AWAITING_PAYMENT" &&
+                            request.paymentStatus !== "PAID" && (
+                              <button
+                                type="button"
+                                onClick={() => handlePayNow(request)}
+                                disabled={checkoutLoadingId !== null}
+                                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#284615] px-4 py-2.5 text-[10px] font-bold text-white transition hover:bg-[#3F5E2A] disabled:cursor-not-allowed disabled:opacity-60"
+                              >
+                                {checkoutLoadingId === request._id ? (
+                                  <>
+                                    <Loader2
+                                      size={13}
+                                      className="animate-spin"
+                                    />
+                                    Connecting to Stripe...
+                                  </>
+                                ) : (
+                                  <>
+                                    <Wallet size={13} />
+                                    Pay Now
+                                  </>
+                                )}
+                              </button>
+                            )}
                         </div>
                       </motion.div>
                     );
@@ -1664,17 +1741,41 @@ export default function CustomerRequestsPage() {
                             </p>
 
                             <p className="mt-1 text-lg font-extrabold text-[#284615]">
-                              {formatCurrency(getTotalFinalFee(selectedRequest))}
+                              {formatCurrency(
+                                getTotalFinalFee(selectedRequest),
+                              )}
                             </p>
                           </div>
                         ) : null}
                       </div>
                     </div>
 
+                    {selectedRequest.status === "AWAITING_PAYMENT" &&
+                      selectedRequest.paymentStatus !== "PAID" && (
+                        <button
+                          type="button"
+                          onClick={() => handlePayNow(selectedRequest)}
+                          disabled={checkoutLoadingId !== null}
+                          className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#284615] py-3.5 text-xs font-bold text-white transition hover:bg-[#3F5E2A] disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          {checkoutLoadingId === selectedRequest._id ? (
+                            <>
+                              <Loader2 size={15} className="animate-spin" />
+                              Connecting to Stripe...
+                            </>
+                          ) : (
+                            <>
+                              <Wallet size={15} />
+                              Pay Now
+                            </>
+                          )}
+                        </button>
+                      )}
+
                     <button
                       type="button"
                       onClick={() => setSelectedRequest(null)}
-                      className="mt-5 w-full rounded-xl bg-[#284615] py-3.5 text-xs font-bold text-white transition hover:bg-[#3F5E2A]"
+                      className="mt-3 w-full rounded-xl border border-[#D8DACE] bg-white py-3.5 text-xs font-bold text-[#556D3B] transition hover:bg-[#FAF9F4]"
                     >
                       Close Details
                     </button>

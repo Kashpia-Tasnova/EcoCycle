@@ -19,13 +19,17 @@ import {
   getMyAssignedRequestById,
   scheduleAssignedRequest,
   recordAssignedRequestCollection,
+  processAssignedRequestRecycling,
 } from "../controllers/operator-requests.controller.js";
 
 const router = Router();
 
 const { requireAuth, requireRole } = createAuthMiddleware();
 
+// -----------------------------------------------------------------------------
 // OPERATOR DASHBOARD
+// -----------------------------------------------------------------------------
+
 router.get(
   "/dashboard",
   requireAuth,
@@ -33,7 +37,10 @@ router.get(
   getOperatorDashboard
 );
 
+// -----------------------------------------------------------------------------
 // OPERATOR: ASSIGNED REQUESTS
+// -----------------------------------------------------------------------------
+
 router.get(
   "/requests",
   requireAuth,
@@ -48,6 +55,7 @@ router.get(
   getMyAssignedRequestById
 );
 
+// Schedule or reschedule a pickup.
 router.patch(
   "/requests/:id/schedule",
   requireAuth,
@@ -55,6 +63,7 @@ router.patch(
   scheduleAssignedRequest
 );
 
+// Record actual collected weights.
 router.patch(
   "/requests/:id/collect",
   requireAuth,
@@ -62,7 +71,18 @@ router.patch(
   recordAssignedRequestCollection
 );
 
+// Process recycling after customer payment.
+router.patch(
+  "/requests/:id/process-recycling",
+  requireAuth,
+  requireRole("operator"),
+  processAssignedRequestRecycling
+);
+
+// -----------------------------------------------------------------------------
 // ADMIN: OPERATOR MANAGEMENT
+// -----------------------------------------------------------------------------
+
 router.get(
   "/",
   requireAuth,

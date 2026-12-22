@@ -1,3 +1,4 @@
+
 import "dotenv/config";
 
 import dns from "node:dns";
@@ -9,6 +10,7 @@ import { toNodeHandler } from "better-auth/node";
 import type { Db } from "mongodb";
 
 import { createAuth } from "./config/auth.js";
+
 import categoryRoutes from "./routes/category.routes.js";
 import uploadRoutes from "./routes/upload.routes.js";
 import userRoutes from "./routes/user.routes.js";
@@ -16,6 +18,8 @@ import wasteRequestRoutes from "./routes/waste-request.routes.js";
 import adminDashboardRoutes from "./routes/admin-dashboard.routes.js";
 import serviceAreaRoutes from "./routes/service-area.routes.js";
 import operatorRoutes from "./routes/operator.routes.js";
+import recyclingCenterRoutes from "./routes/recycling-center.routes.js";
+import paymentRoutes from "./routes/payment.routes.js";
 
 const app = express();
 
@@ -23,13 +27,7 @@ const PORT = process.env.PORT || 5000;
 
 dns.setServers(["8.8.8.8", "1.1.1.1"]);
 
-/**
- * Remove authentication records that reference users
- * that no longer exist in the user collection.
- */
-const cleanupOrphanedAuthRecords = async (
-  db: Db
-): Promise<void> => {
+const cleanupOrphanedAuthRecords = async (db: Db): Promise<void> => {
   const users = db.collection("user");
   const accounts = db.collection("account");
   const sessions = db.collection("session");
@@ -53,12 +51,8 @@ const cleanupOrphanedAuthRecords = async (
   });
 
   console.log("Authentication database cleanup completed.");
-  console.log(
-    `Orphaned accounts removed: ${accountResult.deletedCount}`
-  );
-  console.log(
-    `Orphaned sessions removed: ${sessionResult.deletedCount}`
-  );
+  console.log(`Orphaned accounts removed: ${accountResult.deletedCount}`);
+  console.log(`Orphaned sessions removed: ${sessionResult.deletedCount}`);
 };
 
 app.use(
@@ -81,17 +75,12 @@ app.get("/", (_req, res) => {
 const startServer = async () => {
   try {
     const { connectDB } = await import("./config/db.js");
-
     const db = await connectDB();
 
-    // Clean up orphaned authentication records at startup.
     await cleanupOrphanedAuthRecords(db);
 
     const auth = createAuth(db);
 
-    /**
-     * Clean up orphaned records before Google's OAuth callback.
-     */
     app.all(
       "/api/auth/callback/google",
       async (_req, _res, next) => {
@@ -99,27 +88,29 @@ const startServer = async () => {
           console.log(
             "Checking authentication records before Google OAuth callback..."
           );
-
           await cleanupOrphanedAuthRecords(db);
-
           next();
         } catch (error) {
           console.error(
             "Google OAuth authentication cleanup failed:",
             error
           );
-
           next(error);
         }
       }
     );
 
-    // Better Auth endpoints.
     app.all("/api/auth/{*any}", toNodeHandler(auth));
 
+    // IMPORTANT:
+    // Payment routes must be mounted before the global JSON parser.
+    // The Stripe webhook requires the raw request body for signature
+    // verification. Payment routes handle their own JSON parsing.
+    app.use("/api/payments", paymentRoutes);
+
+    // Global JSON parser for the remaining application routes.
     app.use(express.json());
 
-    // Application routes.
     app.use("/api/users", userRoutes);
     app.use("/api/categories", categoryRoutes);
     app.use("/api/uploads", uploadRoutes);
@@ -127,6 +118,7 @@ const startServer = async () => {
     app.use("/api/admin/dashboard", adminDashboardRoutes);
     app.use("/api/service-areas", serviceAreaRoutes);
     app.use("/api/operators", operatorRoutes);
+    app.use("/api/recycling-centers", recyclingCenterRoutes);
 
     app.listen(PORT, () => {
       console.log(`EcoCycle server running on port ${PORT}`);
@@ -139,6 +131,9 @@ const startServer = async () => {
       console.log("Admin dashboard statistics routes are configured.");
       console.log("Service area routes are configured.");
       console.log("Operator management routes are configured.");
+      console.log("Recycling center management routes are configured.");
+      console.log("Stripe payment routes are configured.");
+      console.log("Stripe webhook is configured with raw-body parsing.");
     });
   } catch (error) {
     console.error("Failed to start EcoCycle server:", error);
@@ -146,4 +141,4 @@ const startServer = async () => {
   }
 };
 
-startServer();
+void startServer();

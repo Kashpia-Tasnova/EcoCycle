@@ -4,6 +4,7 @@ import { ObjectId } from "mongodb";
 
 import { getDB } from "../config/db.js";
 import { getWasteRequestCollection } from "../repositories/waste-request.repository.js";
+import { getRecyclingCenterCollection } from "../repositories/recycling-center.repository.js";
 
 import type {
   WasteRequestStatus,
@@ -227,7 +228,7 @@ export const getMyAssignedRequests = async (
 };
 
 // -----------------------------------------------------------------------------
-// OPERATOR: Get details of one request assigned to the authenticated operator.
+// OPERATOR: Get details of one assigned request.
 // GET /api/operators/requests/:id
 // -----------------------------------------------------------------------------
 
@@ -381,12 +382,6 @@ export const scheduleAssignedRequest = async (
 // -----------------------------------------------------------------------------
 // OPERATOR: Record actual weights and complete collection.
 // PATCH /api/operators/requests/:id/collect
-// Body:
-// {
-//   items: [{ categoryId: string, actualWeightKg: number }],
-//   collectionNotes?: string,
-//   collectionProofImageUrl?: string
-// }
 // -----------------------------------------------------------------------------
 
 interface ActualWeightInput {
@@ -579,11 +574,6 @@ export const recordAssignedRequestCollection = async (
 
     if (updatedItems) {
       updateFields.items = updatedItems;
-
-      if (updatedItems.length === 1) {
-        updateFields.actualWeightKg = totalActualWeight;
-        updateFields.finalFee = totalFinalFee;
-      }
     }
 
     if (typeof collectionNotes === "string" && collectionNotes.trim()) {
@@ -624,7 +614,8 @@ export const recordAssignedRequestCollection = async (
 
     res.status(200).json({
       success: true,
-      message: "Collection recorded successfully. The request is awaiting customer payment.",
+      message:
+        "Collection recorded successfully. The request is awaiting customer payment.",
       data: updatedRequest,
     });
   } catch (error) {
@@ -633,6 +624,244 @@ export const recordAssignedRequestCollection = async (
     res.status(500).json({
       success: false,
       message: "Failed to record the waste collection.",
+    });
+  }
+};
+
+// -----------------------------------------------------------------------------
+// OPERATOR: Record recycling processing for a paid request.
+// PATCH /api/operators/requests/:id/process-recycling
+//
+// Body:
+// {
+//   recyclingCenterId: string,
+//   items: [
+//     {
+//       categoryId: string,
+//       recyclableWeightKg: number,
+//       nonRecyclableWeightKg: number
+//     }
+//   ],
+//   recyclingNotes?: string
+// }
+// -----------------------------------------------------------------------------
+
+interface RecyclingWeightInput {
+  categoryId: string;
+  recyclableWeightKg: number;
+  nonRecyclableWeightKg: number;
+}
+
+export const processAssignedRequestRecycling = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    const wasteRequest = await getAssignedRequest(req, res);
+    if (!wasteRequest) return;
+
+    if (
+      wasteRequest.status !== "PAID" ||
+      wasteRequest.paymentStatus !== "PAID"
+    ) {
+      res.status(409).json({
+        success: false,
+        message: "Only fully paid requests can be processed for recycling.",
+      });
+      return;
+    }
+
+    const { recyclingCenterId, items, recyclingNotes } = req.body;
+
+    if (
+      typeof recyclingCenterId !== "string" ||
+      !ObjectId.isValid(recyclingCenterId)
+    ) {
+      res.status(400).json({
+        success: false,
+        message: "Please select a valid recycling center.",
+      });
+      return;
+    }
+
+    if (
+      recyclingNotes !== undefined &&
+      (typeof recyclingNotes !== "string" ||
+        recyclingNotes.length > 2000)
+    ) {
+      res.status(400).json({
+        success: false,
+        message: "Recycling notes must not exceed 2,000 characters.",
+      });
+      return;
+    }
+
+    if (!Array.isArray(wasteRequest.items) || wasteRequest.items.length === 0) {
+      res.status(400).json({
+        success: false,
+        message: "This request has no category-wise items to process.",
+      });
+      return;
+    }
+
+    if (!Array.isArray(items) || items.length !== wasteRequest.items.length) {
+      res.status(400).json({
+        success: false,
+        message: "Provide recycling weights for every requested category.",
+      });
+      return;
+    }
+
+    // Confirm that the selected recycling center exists and is active.
+    const center = await getRecyclingCenterCollection().findOne({
+      _id: new ObjectId(recyclingCenterId),
+      isActive: true,
+    });
+
+    if (!center) {
+      res.status(404).json({
+        success: false,
+        message: "The selected recycling center is unavailable or inactive.",
+      });
+      return;
+    }
+
+    const submittedWeights = new Map<string, RecyclingWeightInput>();
+
+    for (const entry of items as RecyclingWeightInput[]) {
+      if (
+        !entry ||
+        typeof entry.categoryId !== "string" ||
+        !ObjectId.isValid(entry.categoryId) ||
+        typeof entry.recyclableWeightKg !== "number" ||
+        !Number.isFinite(entry.recyclableWeightKg) ||
+        entry.recyclableWeightKg < 0 ||
+        typeof entry.nonRecyclableWeightKg !== "number" ||
+        !Number.isFinite(entry.nonRecyclableWeightKg) ||
+        entry.nonRecyclableWeightKg < 0
+      ) {
+        res.status(400).json({
+          success: false,
+          message: "Every category must have valid non-negative recycling weights.",
+        });
+        return;
+      }
+
+      const categoryId = entry.categoryId.toLowerCase();
+
+      if (submittedWeights.has(categoryId)) {
+        res.status(400).json({
+          success: false,
+          message: "A category cannot be submitted more than once.",
+        });
+        return;
+      }
+
+      submittedWeights.set(categoryId, entry);
+    }
+
+    const processedItems: WasteRequestItem[] = [];
+
+    for (const item of wasteRequest.items) {
+      const categoryId = item.categoryId.toString().toLowerCase();
+      const submitted = submittedWeights.get(categoryId);
+
+      if (!submitted) {
+        res.status(400).json({
+          success: false,
+          message: `Missing recycling weights for ${item.categoryName}.`,
+        });
+        return;
+      }
+
+      if (
+        typeof item.actualWeightKg !== "number" ||
+        !Number.isFinite(item.actualWeightKg) ||
+        item.actualWeightKg < 0
+      ) {
+        res.status(400).json({
+          success: false,
+          message: `Actual collected weight is unavailable for ${item.categoryName}.`,
+        });
+        return;
+      }
+
+      const totalProcessedWeight = Number(
+        (
+          submitted.recyclableWeightKg +
+          submitted.nonRecyclableWeightKg
+        ).toFixed(3)
+      );
+
+      const actualWeight = Number(item.actualWeightKg.toFixed(3));
+
+      if (Math.abs(totalProcessedWeight - actualWeight) > 0.001) {
+        res.status(400).json({
+          success: false,
+          message:
+            `Recyclable and non-recyclable weights for ${item.categoryName} ` +
+            `must total ${actualWeight} kg.`,
+        });
+        return;
+      }
+
+      processedItems.push({
+        ...item,
+        recyclableWeightKg: submitted.recyclableWeightKg,
+        nonRecyclableWeightKg: submitted.nonRecyclableWeightKg,
+        recyclingStatus: "PROCESSED",
+      });
+    }
+
+    const updateFields: Record<string, unknown> = {
+      items: processedItems,
+      recyclingCenterId: new ObjectId(recyclingCenterId),
+      recyclingNotes:
+        typeof recyclingNotes === "string"
+          ? recyclingNotes.trim()
+          : "",
+      status: "COMPLETED",
+      updatedAt: new Date(),
+    };
+
+    // Use a conditional update to prevent duplicate or concurrent processing.
+    const result = await getWasteRequestCollection().updateOne(
+      {
+        _id: wasteRequest._id,
+        operatorId: req.user!.id,
+        status: "PAID",
+        paymentStatus: "PAID",
+      },
+      {
+        $set: updateFields,
+      }
+    );
+
+    if (result.matchedCount === 0) {
+      res.status(409).json({
+        success: false,
+        message:
+          "This request has changed or has already been processed. Refresh and try again.",
+      });
+      return;
+    }
+
+    const updatedRequest = await getWasteRequestCollection().findOne({
+      _id: wasteRequest._id,
+      operatorId: req.user!.id,
+    });
+
+    res.status(200).json({
+      success: true,
+      message: "Recycling processing completed successfully.",
+      data: updatedRequest,
+    });
+  } catch (error) {
+    console.error("Process operator recycling error:", error);
+
+    res.status(500).json({
+      success: false,
+      message: "Failed to process this recycling request.",
     });
   }
 };
