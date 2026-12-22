@@ -7,6 +7,7 @@ import { getWasteRequestCollection } from "../repositories/waste-request.reposit
 
 import type {
   WasteRequestStatus,
+  WasteRequestItem,
 } from "../types/waste-request.types.js";
 
 const allowedStatuses: WasteRequestStatus[] = [
@@ -25,9 +26,7 @@ const escapeRegex = (value: string): string =>
   value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const getCustomerDetails = async (customerId: string) => {
-  if (!ObjectId.isValid(customerId)) {
-    return null;
-  }
+  if (!ObjectId.isValid(customerId)) return null;
 
   const customer = await getDB()
     .collection("user")
@@ -46,9 +45,7 @@ const getCustomerDetails = async (customerId: string) => {
       }
     );
 
-  if (!customer) {
-    return null;
-  }
+  if (!customer) return null;
 
   return {
     _id: customer._id,
@@ -57,6 +54,44 @@ const getCustomerDetails = async (customerId: string) => {
     phone: customer.phone,
     image: customer.image,
   };
+};
+
+const getAssignedRequest = async (
+  req: Request,
+  res: Response
+) => {
+  if (!req.user) {
+    res.status(401).json({
+      success: false,
+      message: "Authentication required.",
+    });
+    return null;
+  }
+
+  const id = req.params.id;
+
+  if (typeof id !== "string" || !ObjectId.isValid(id)) {
+    res.status(400).json({
+      success: false,
+      message: "Invalid waste request ID.",
+    });
+    return null;
+  }
+
+  const request = await getWasteRequestCollection().findOne({
+    _id: new ObjectId(id),
+    operatorId: req.user.id,
+  });
+
+  if (!request) {
+    res.status(404).json({
+      success: false,
+      message: "Assigned waste collection request not found.",
+    });
+    return null;
+  }
+
+  return request;
 };
 
 // -----------------------------------------------------------------------------
@@ -201,40 +236,10 @@ export const getMyAssignedRequestById = async (
   res: Response
 ): Promise<void> => {
   try {
-    if (!req.user) {
-      res.status(401).json({
-        success: false,
-        message: "Authentication required.",
-      });
-      return;
-    }
+    const wasteRequest = await getAssignedRequest(req, res);
+    if (!wasteRequest) return;
 
-    const id = req.params.id;
-
-    if (typeof id !== "string" || !ObjectId.isValid(id)) {
-      res.status(400).json({
-        success: false,
-        message: "Invalid waste request ID.",
-      });
-      return;
-    }
-
-    const wasteRequest = await getWasteRequestCollection().findOne({
-      _id: new ObjectId(id),
-      operatorId: req.user.id,
-    });
-
-    if (!wasteRequest) {
-      res.status(404).json({
-        success: false,
-        message: "Assigned waste collection request not found.",
-      });
-      return;
-    }
-
-    const customer = await getCustomerDetails(
-      wasteRequest.customerId
-    );
+    const customer = await getCustomerDetails(wasteRequest.customerId);
 
     res.status(200).json({
       success: true,
@@ -250,6 +255,384 @@ export const getMyAssignedRequestById = async (
     res.status(500).json({
       success: false,
       message: "Failed to retrieve assigned request details.",
+    });
+  }
+};
+
+// -----------------------------------------------------------------------------
+// OPERATOR: Schedule or reschedule an assigned pickup.
+// PATCH /api/operators/requests/:id/schedule
+// Body: { scheduledDate: string, scheduledTimeSlot: string }
+// -----------------------------------------------------------------------------
+
+export const scheduleAssignedRequest = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    const wasteRequest = await getAssignedRequest(req, res);
+    if (!wasteRequest) return;
+
+    if (!["APPROVED", "SCHEDULED"].includes(wasteRequest.status)) {
+      res.status(409).json({
+        success: false,
+        message: "Only approved or scheduled requests can be scheduled.",
+      });
+      return;
+    }
+
+    const { scheduledDate, scheduledTimeSlot } = req.body;
+
+    if (typeof scheduledDate !== "string" || !scheduledDate.trim()) {
+      res.status(400).json({
+        success: false,
+        message: "Please select a pickup date.",
+      });
+      return;
+    }
+
+    const parsedDate = new Date(scheduledDate);
+
+    if (Number.isNaN(parsedDate.getTime())) {
+      res.status(400).json({
+        success: false,
+        message: "Please provide a valid pickup date.",
+      });
+      return;
+    }
+
+    const selectedDay = Date.UTC(
+      parsedDate.getUTCFullYear(),
+      parsedDate.getUTCMonth(),
+      parsedDate.getUTCDate()
+    );
+
+    const today = new Date();
+    const todayDay = Date.UTC(
+      today.getUTCFullYear(),
+      today.getUTCMonth(),
+      today.getUTCDate()
+    );
+
+    if (selectedDay < todayDay) {
+      res.status(400).json({
+        success: false,
+        message: "Pickup date cannot be in the past.",
+      });
+      return;
+    }
+
+    if (
+      typeof scheduledTimeSlot !== "string" ||
+      !scheduledTimeSlot.trim() ||
+      scheduledTimeSlot.trim().length > 100
+    ) {
+      res.status(400).json({
+        success: false,
+        message: "Please provide a valid pickup time slot.",
+      });
+      return;
+    }
+
+    const result = await getWasteRequestCollection().updateOne(
+      {
+        _id: wasteRequest._id,
+        operatorId: req.user!.id,
+        status: { $in: ["APPROVED", "SCHEDULED"] },
+      },
+      {
+        $set: {
+          status: "SCHEDULED",
+          scheduledDate: parsedDate,
+          scheduledTimeSlot: scheduledTimeSlot.trim(),
+          updatedAt: new Date(),
+        },
+      }
+    );
+
+    if (result.matchedCount === 0) {
+      res.status(409).json({
+        success: false,
+        message: "This request has changed. Refresh and try again.",
+      });
+      return;
+    }
+
+    const updatedRequest = await getWasteRequestCollection().findOne({
+      _id: wasteRequest._id,
+      operatorId: req.user!.id,
+    });
+
+    res.status(200).json({
+      success: true,
+      message: "Pickup scheduled successfully.",
+      data: updatedRequest,
+    });
+  } catch (error) {
+    console.error("Schedule operator pickup error:", error);
+
+    res.status(500).json({
+      success: false,
+      message: "Failed to schedule this pickup.",
+    });
+  }
+};
+
+// -----------------------------------------------------------------------------
+// OPERATOR: Record actual weights and complete collection.
+// PATCH /api/operators/requests/:id/collect
+// Body:
+// {
+//   items: [{ categoryId: string, actualWeightKg: number }],
+//   collectionNotes?: string,
+//   collectionProofImageUrl?: string
+// }
+// -----------------------------------------------------------------------------
+
+interface ActualWeightInput {
+  categoryId: string;
+  actualWeightKg: number;
+}
+
+export const recordAssignedRequestCollection = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    const wasteRequest = await getAssignedRequest(req, res);
+    if (!wasteRequest) return;
+
+    if (wasteRequest.status !== "SCHEDULED") {
+      res.status(409).json({
+        success: false,
+        message: "Only scheduled requests can be marked as collected.",
+      });
+      return;
+    }
+
+    const {
+      items,
+      actualWeightKg,
+      collectionNotes,
+      collectionProofImageUrl,
+    } = req.body;
+
+    if (
+      collectionNotes !== undefined &&
+      (typeof collectionNotes !== "string" ||
+        collectionNotes.length > 2000)
+    ) {
+      res.status(400).json({
+        success: false,
+        message: "Collection notes must not exceed 2,000 characters.",
+      });
+      return;
+    }
+
+    if (
+      collectionProofImageUrl !== undefined &&
+      (typeof collectionProofImageUrl !== "string" ||
+        !collectionProofImageUrl.trim() ||
+        collectionProofImageUrl.length > 2000)
+    ) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid collection proof image URL.",
+      });
+      return;
+    }
+
+    let updatedItems: WasteRequestItem[] | undefined;
+    let totalActualWeight = 0;
+    let totalFinalFee = 0;
+
+    if (Array.isArray(wasteRequest.items) && wasteRequest.items.length > 0) {
+      if (!Array.isArray(items) || items.length !== wasteRequest.items.length) {
+        res.status(400).json({
+          success: false,
+          message: "Provide an actual weight for every requested category.",
+        });
+        return;
+      }
+
+      const submittedWeights = new Map<string, number>();
+
+      for (const entry of items as ActualWeightInput[]) {
+        if (
+          !entry ||
+          typeof entry.categoryId !== "string" ||
+          !ObjectId.isValid(entry.categoryId) ||
+          typeof entry.actualWeightKg !== "number" ||
+          !Number.isFinite(entry.actualWeightKg) ||
+          entry.actualWeightKg < 0
+        ) {
+          res.status(400).json({
+            success: false,
+            message: "Every category must have a valid non-negative actual weight.",
+          });
+          return;
+        }
+
+        const categoryId = entry.categoryId.toLowerCase();
+
+        if (submittedWeights.has(categoryId)) {
+          res.status(400).json({
+            success: false,
+            message: "A category cannot be submitted more than once.",
+          });
+          return;
+        }
+
+        submittedWeights.set(categoryId, entry.actualWeightKg);
+      }
+
+      updatedItems = [];
+
+      for (const item of wasteRequest.items) {
+        const categoryId = item.categoryId.toString().toLowerCase();
+        const actual = submittedWeights.get(categoryId);
+
+        if (actual === undefined) {
+          res.status(400).json({
+            success: false,
+            message: `Missing actual weight for ${item.categoryName}.`,
+          });
+          return;
+        }
+
+        if (
+          typeof item.unitPrice !== "number" ||
+          !Number.isFinite(item.unitPrice) ||
+          item.unitPrice < 0
+        ) {
+          res.status(400).json({
+            success: false,
+            message: `Saved pricing is unavailable for ${item.categoryName}.`,
+          });
+          return;
+        }
+
+        const itemFinalFee = Number((actual * item.unitPrice).toFixed(2));
+
+        totalActualWeight += actual;
+        totalFinalFee += itemFinalFee;
+
+        updatedItems.push({
+          ...item,
+          actualWeightKg: actual,
+          finalFee: itemFinalFee,
+        });
+      }
+    } else {
+      // Backward compatibility for older single-category requests.
+      if (
+        typeof actualWeightKg !== "number" ||
+        !Number.isFinite(actualWeightKg) ||
+        actualWeightKg < 0
+      ) {
+        res.status(400).json({
+          success: false,
+          message: "Please provide a valid actual collected weight.",
+        });
+        return;
+      }
+
+      if (
+        typeof wasteRequest.estimatedWeightKg !== "number" ||
+        wasteRequest.estimatedWeightKg <= 0 ||
+        typeof wasteRequest.estimatedFee !== "number"
+      ) {
+        res.status(400).json({
+          success: false,
+          message: "Saved pricing is unavailable for this request.",
+        });
+        return;
+      }
+
+      const savedUnitPrice =
+        wasteRequest.estimatedFee / wasteRequest.estimatedWeightKg;
+
+      totalActualWeight = actualWeightKg;
+      totalFinalFee = Number(
+        (actualWeightKg * savedUnitPrice).toFixed(2)
+      );
+    }
+
+    if (totalActualWeight <= 0) {
+      res.status(400).json({
+        success: false,
+        message: "The total collected weight must be greater than zero.",
+      });
+      return;
+    }
+
+    totalFinalFee = Number(totalFinalFee.toFixed(2));
+
+    const updateFields: Record<string, unknown> = {
+      status: "AWAITING_PAYMENT",
+      actualWeightKg: totalActualWeight,
+      finalFee: totalFinalFee,
+      collectionDate: new Date(),
+      paymentStatus: "UNPAID",
+      updatedAt: new Date(),
+    };
+
+    if (updatedItems) {
+      updateFields.items = updatedItems;
+
+      if (updatedItems.length === 1) {
+        updateFields.actualWeightKg = totalActualWeight;
+        updateFields.finalFee = totalFinalFee;
+      }
+    }
+
+    if (typeof collectionNotes === "string" && collectionNotes.trim()) {
+      updateFields.collectionNotes = collectionNotes.trim();
+    }
+
+    if (
+      typeof collectionProofImageUrl === "string" &&
+      collectionProofImageUrl.trim()
+    ) {
+      updateFields.collectionProofImageUrl =
+        collectionProofImageUrl.trim();
+    }
+
+    const result = await getWasteRequestCollection().updateOne(
+      {
+        _id: wasteRequest._id,
+        operatorId: req.user!.id,
+        status: "SCHEDULED",
+      },
+      {
+        $set: updateFields,
+      }
+    );
+
+    if (result.matchedCount === 0) {
+      res.status(409).json({
+        success: false,
+        message: "This request has changed. Refresh and try again.",
+      });
+      return;
+    }
+
+    const updatedRequest = await getWasteRequestCollection().findOne({
+      _id: wasteRequest._id,
+      operatorId: req.user!.id,
+    });
+
+    res.status(200).json({
+      success: true,
+      message: "Collection recorded successfully. The request is awaiting customer payment.",
+      data: updatedRequest,
+    });
+  } catch (error) {
+    console.error("Record operator collection error:", error);
+
+    res.status(500).json({
+      success: false,
+      message: "Failed to record the waste collection.",
     });
   }
 };

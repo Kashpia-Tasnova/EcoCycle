@@ -17,16 +17,15 @@ import {
 import {
   getMyAssignedRequests,
   getMyAssignedRequestById,
+  scheduleAssignedRequest,
+  recordAssignedRequestCollection,
 } from "../controllers/operator-requests.controller.js";
 
 const router = Router();
 
 const { requireAuth, requireRole } = createAuthMiddleware();
 
-// -----------------------------------------------------------------------------
 // OPERATOR DASHBOARD
-// -----------------------------------------------------------------------------
-
 router.get(
   "/dashboard",
   requireAuth,
@@ -34,10 +33,7 @@ router.get(
   getOperatorDashboard
 );
 
-// -----------------------------------------------------------------------------
-// OPERATOR: ASSIGNED WASTE REQUESTS
-// -----------------------------------------------------------------------------
-
+// OPERATOR: ASSIGNED REQUESTS
 router.get(
   "/requests",
   requireAuth,
@@ -52,10 +48,21 @@ router.get(
   getMyAssignedRequestById
 );
 
-// -----------------------------------------------------------------------------
-// ADMIN: OPERATOR MANAGEMENT
-// -----------------------------------------------------------------------------
+router.patch(
+  "/requests/:id/schedule",
+  requireAuth,
+  requireRole("operator"),
+  scheduleAssignedRequest
+);
 
+router.patch(
+  "/requests/:id/collect",
+  requireAuth,
+  requireRole("operator"),
+  recordAssignedRequestCollection
+);
+
+// ADMIN: OPERATOR MANAGEMENT
 router.get(
   "/",
   requireAuth,

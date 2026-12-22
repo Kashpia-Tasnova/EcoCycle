@@ -1,4 +1,3 @@
-
 import { ObjectId } from "mongodb";
 
 export type WasteRequestStatus =
@@ -22,15 +21,9 @@ export type RecyclingStatus =
   | "PENDING"
   | "PROCESSED";
 
-/**
- * Each waste category included in a collection request.
- * Prices are saved when the customer submits the request
- * so future category price changes do not affect existing requests.
- */
 export interface WasteRequestItem {
   categoryId: ObjectId;
   categoryName: string;
-
   estimatedWeightKg: number;
   unitPrice: number;
   estimatedFee: number;
@@ -40,16 +33,12 @@ export interface WasteRequestItem {
 
   recyclableWeightKg?: number;
   nonRecyclableWeightKg?: number;
-
   recyclingStatus?: RecyclingStatus;
 
   description?: string;
   imageUrl?: string;
 }
 
-/**
- * Customer pickup address.
- */
 export interface WasteRequestAddress {
   street: string;
   area: string;
@@ -58,53 +47,54 @@ export interface WasteRequestAddress {
   additionalDetails?: string;
 }
 
-/**
- * Waste collection request.
- *
- * New requests will support multiple categories through items.
- * Legacy single-category fields remain optional for compatibility
- * with requests created before the multi-category update.
- */
 export interface WasteRequest {
   _id?: ObjectId;
-
   requestNumber?: string;
 
   customerId: string;
 
-  // New multi-category structure.
+  // Multi-category request items
   items?: WasteRequestItem[];
 
-  // Legacy single-category fields.
+  // Legacy single-category fields
   categoryId?: ObjectId;
   categoryName?: string;
   estimatedWeightKg?: number;
   estimatedFee?: number;
+
+  // Actual collection and final billing
   actualWeightKg?: number;
   finalFee?: number;
 
+  // Pickup address and preferences
   address: WasteRequestAddress;
-
   preferredDate: Date;
   preferredTimeSlot: string;
 
   description?: string;
   imageUrl?: string;
 
+  // Request workflow
   status: WasteRequestStatus;
   paymentStatus: PaymentStatus;
 
+  // Operator assignment
   operatorId?: string;
 
+  // Scheduling
   scheduledDate?: Date;
+  scheduledTimeSlot?: string;
+
+  // Collection
   collectionDate?: Date;
-
-  rejectionReason?: string;
-  cancellationReason?: string;
-
   collectionNotes?: string;
   collectionProofImageUrl?: string;
 
+  // Rejection and cancellation
+  rejectionReason?: string;
+  cancellationReason?: string;
+
+  // Recycling
   recyclingCenterId?: ObjectId;
   recyclingNotes?: string;
 
