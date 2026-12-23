@@ -4,28 +4,50 @@ import { MongoClient, Db } from "mongodb";
 const MONGODB_URI = process.env.MONGODB_URI;
 
 if (!MONGODB_URI) {
-  throw new Error("MONGODB_URI is not defined in the environment variables.");
+  throw new Error(
+    "MONGODB_URI is not defined in the environment variables."
+  );
 }
 
-const client = new MongoClient(MONGODB_URI);
+const DATABASE_NAME = "ecocycle";
 
+let client: MongoClient;
 let database: Db;
 
+let connectionPromise: Promise<Db> | null = null;
+
 export const connectDB = async (): Promise<Db> => {
-  try {
-    await client.connect();
-
-    database = client.db("ecocycle");
-
-    await database.command({ ping: 1 });
-
-    console.log("MongoDB Atlas connected successfully!");
-
+  if (database) {
     return database;
-  } catch (error) {
-    console.error("MongoDB connection failed:", error);
-    throw error;
   }
+
+  if (connectionPromise) {
+    return connectionPromise;
+  }
+
+  client = new MongoClient(MONGODB_URI);
+
+  connectionPromise = (async () => {
+    try {
+      await client.connect();
+
+      database = client.db(DATABASE_NAME);
+
+      await database.command({ ping: 1 });
+
+      console.log("MongoDB Atlas connected successfully!");
+
+      return database;
+    } catch (error) {
+      connectionPromise = null;
+
+      console.error("MongoDB connection failed:", error);
+
+      throw error;
+    }
+  })();
+
+  return connectionPromise;
 };
 
 export const getDB = (): Db => {

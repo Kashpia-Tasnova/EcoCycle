@@ -5,16 +5,26 @@ import { jwt } from "better-auth/plugins";
 import type { Db } from "mongodb";
 
 export const createAuth = (db: Db) => {
+  const backendURL = process.env.BETTER_AUTH_URL;
+  const clientURL =
+    process.env.CLIENT_URL || "http://localhost:3000";
+
+  const trustedOrigins = [
+    clientURL,
+    "http://localhost:3000",
+    "https://ecocycle-client-pi.vercel.app",
+  ];
+
   return betterAuth({
     appName: "EcoCycle",
 
-    baseURL: process.env.BETTER_AUTH_URL,
+    // Production backend URL.
+    baseURL: backendURL,
 
     secret: process.env.BETTER_AUTH_SECRET,
 
-    trustedOrigins: [
-      process.env.CLIENT_URL || "http://localhost:3000",
-    ],
+    // Allow requests from the production frontend and local frontend.
+    trustedOrigins: [...new Set(trustedOrigins)],
 
     database: mongodbAdapter(db),
 
@@ -45,6 +55,7 @@ export const createAuth = (db: Db) => {
       },
     },
 
+    // Google login.
     socialProviders:
       process.env.GOOGLE_CLIENT_ID &&
       process.env.GOOGLE_CLIENT_SECRET
