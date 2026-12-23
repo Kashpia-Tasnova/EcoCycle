@@ -30,6 +30,8 @@ interface WasteCategory {
   acceptedWaste: string[];
   pricePerKg?: number;
   isActive: boolean;
+  createdAt?: string | Date;
+  updatedAt?: string | Date;
 }
 
 const ITEMS_PER_PAGE = 6;
@@ -50,6 +52,24 @@ const stagger = {
   },
 };
 
+// Gets the category creation timestamp.
+// Uses MongoDB ObjectId timestamp as a fallback if createdAt is unavailable.
+const getCategoryTimestamp = (category: WasteCategory): number => {
+  if (category.createdAt) {
+    const timestamp = new Date(category.createdAt).getTime();
+
+    if (!Number.isNaN(timestamp)) {
+      return timestamp;
+    }
+  }
+
+  if (/^[a-fA-F0-9]{24}$/.test(category._id)) {
+    return parseInt(category._id.substring(0, 8), 16) * 1000;
+  }
+
+  return 0;
+};
+
 export default function WasteCategoriesPage() {
   const router = useRouter();
   const { data: session, isPending } = authClient.useSession();
@@ -58,7 +78,7 @@ export default function WasteCategoriesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [sortOrder, setSortOrder] = useState("all");
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
 
@@ -127,10 +147,11 @@ export default function WasteCategoriesPage() {
     fetchCategories();
   }, [fetchCategories]);
 
+  // Search and sort categories
   const filteredCategories = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
 
-    return categories.filter((category) => {
+    const result = categories.filter((category) => {
       const searchableContent = [
         category.name,
         category.description,
@@ -139,24 +160,31 @@ export default function WasteCategoriesPage() {
         .join(" ")
         .toLowerCase();
 
-      const matchesSearch = searchableContent.includes(query);
-
-      const matchesFilter =
-        categoryFilter === "all"
-          ? true
-          : categoryFilter === "with-rate"
-            ? typeof category.pricePerKg === "number"
-            : typeof category.pricePerKg !== "number";
-
-      return matchesSearch && matchesFilter;
+      return searchableContent.includes(query);
     });
-  }, [categories, searchQuery, categoryFilter]);
 
+    if (sortOrder === "newest") {
+      result.sort(
+        (a, b) => getCategoryTimestamp(b) - getCategoryTimestamp(a)
+      );
+    } else if (sortOrder === "oldest") {
+      result.sort(
+        (a, b) => getCategoryTimestamp(a) - getCategoryTimestamp(b)
+      );
+    }
+
+    return result;
+  }, [categories, searchQuery, sortOrder]);
+
+  // Reset pagination when search or sorting changes
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, categoryFilter]);
+    setSelectedCategory(null);
+  }, [searchQuery, sortOrder]);
 
-  const totalPages = Math.ceil(filteredCategories.length / ITEMS_PER_PAGE);
+  const totalPages = Math.ceil(
+    filteredCategories.length / ITEMS_PER_PAGE
+  );
 
   const paginatedCategories = useMemo(() => {
     const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
@@ -177,6 +205,36 @@ export default function WasteCategoriesPage() {
     filteredCategories.length
   );
 
+  // Compact pagination: first, last, current and nearby pages
+  const pageNumbers = useMemo(() => {
+    const pages: (number | string)[] = [];
+
+    if (totalPages <= 5) {
+      return Array.from({ length: totalPages }, (_, index) => index + 1);
+    }
+
+    pages.push(1);
+
+    if (currentPage > 3) {
+      pages.push("left-ellipsis");
+    }
+
+    const start = Math.max(2, currentPage - 1);
+    const end = Math.min(totalPages - 1, currentPage + 1);
+
+    for (let page = start; page <= end; page++) {
+      pages.push(page);
+    }
+
+    if (currentPage < totalPages - 2) {
+      pages.push("right-ellipsis");
+    }
+
+    pages.push(totalPages);
+
+    return pages;
+  }, [currentPage, totalPages]);
+
   const toggleDetails = (categoryId: string) => {
     setSelectedCategory((current) =>
       current === categoryId ? null : categoryId
@@ -185,8 +243,9 @@ export default function WasteCategoriesPage() {
 
   const clearFilters = () => {
     setSearchQuery("");
-    setCategoryFilter("all");
+    setSortOrder("all");
     setCurrentPage(1);
+    setSelectedCategory(null);
   };
 
   return (
@@ -233,8 +292,6 @@ export default function WasteCategoriesPage() {
               >
                 Browse categories
               </Link>
-
-             
             </div>
 
             <div className="mt-8 flex items-center gap-3 border-t border-white/15 pt-5">
@@ -476,7 +533,7 @@ export default function WasteCategoriesPage() {
             )}
           </div>
 
-          {/* Search and filters */}
+          {/* Search and sorting */}
           <div className="mb-8 rounded-2xl border border-[#D8DACE] bg-[#FAF9F4] p-4 sm:p-5">
             <div className="grid gap-4 lg:grid-cols-[1fr_auto] lg:items-center">
               <div className="relative">
@@ -508,18 +565,18 @@ export default function WasteCategoriesPage() {
               <div className="flex items-center gap-3">
                 <div className="flex h-[52px] shrink-0 items-center gap-2 text-[#556349]">
                   <Layers3 size={17} />
-                  <span className="text-xs font-semibold">Filter:</span>
+                  <span className="text-xs font-semibold">Sort:</span>
                 </div>
 
                 <select
-                  value={categoryFilter}
-                  onChange={(event) => setCategoryFilter(event.target.value)}
-                  aria-label="Filter categories by collection rate"
+                  value={sortOrder}
+                  onChange={(event) => setSortOrder(event.target.value)}
+                  aria-label="Sort categories"
                   className="h-[52px] min-w-0 flex-1 rounded-xl border border-[#D8DACE] bg-white px-3 text-sm font-medium text-[#284615] outline-none transition hover:border-[#9AA58D] focus:border-[#556349] focus:ring-2 focus:ring-[#556349]/10 sm:min-w-[190px]"
                 >
                   <option value="all">All categories</option>
-                  <option value="with-rate">Rate available</option>
-                  <option value="without-rate">No rate listed</option>
+                  <option value="newest">Newest first</option>
+                  <option value="oldest">Oldest first</option>
                 </select>
               </div>
             </div>
@@ -537,14 +594,14 @@ export default function WasteCategoriesPage() {
                 categories
               </p>
 
-              {(searchQuery || categoryFilter !== "all") && (
+              {(searchQuery || sortOrder !== "all") && (
                 <button
                   type="button"
                   onClick={clearFilters}
                   className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#284615] transition hover:text-[#B45309]"
                 >
                   <X size={14} />
-                  Clear all filters
+                  Clear search and sorting
                 </button>
               )}
             </div>
@@ -627,7 +684,7 @@ export default function WasteCategoriesPage() {
                   onClick={clearFilters}
                   className="mt-5 text-sm font-semibold text-[#284615] underline underline-offset-4 transition hover:text-[#556349]"
                 >
-                  Clear search and filters
+                  Clear search and sorting
                 </button>
               </div>
             )}
@@ -635,7 +692,7 @@ export default function WasteCategoriesPage() {
           {/* Category cards */}
           {!loading && !error && paginatedCategories.length > 0 && (
             <motion.div
-              key={`${currentPage}-${searchQuery}-${categoryFilter}`}
+              key={`${currentPage}-${searchQuery}-${sortOrder}`}
               variants={stagger}
               initial="hidden"
               animate="visible"
@@ -831,10 +888,10 @@ export default function WasteCategoriesPage() {
             </motion.div>
           )}
 
-          {/* Pagination */}
+          {/* Compact Pagination */}
           {!loading && !error && filteredCategories.length > 0 && (
-            <div className="mt-10 flex flex-col gap-4 border-t border-[#D8DACE] pt-6 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-xs text-[#74796D]">
+            <div className="mt-8 flex flex-col gap-3 border-t border-[#D8DACE] pt-5 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-[11px] text-[#74796D]">
                 Showing{" "}
                 <span className="font-semibold text-[#284615]">
                   {startItem}–{endItem}
@@ -847,56 +904,72 @@ export default function WasteCategoriesPage() {
               </p>
 
               {totalPages > 1 && (
-                <div className="flex items-center gap-2">
+                <div className="flex items-center justify-center gap-1.5">
+                  {/* Previous */}
                   <button
                     type="button"
-                    onClick={() =>
-                      setCurrentPage((page) => Math.max(1, page - 1))
-                    }
+                    onClick={() => {
+                      setCurrentPage((page) => Math.max(1, page - 1));
+                      setSelectedCategory(null);
+                    }}
                     disabled={currentPage === 1}
                     aria-label="Previous page"
-                    className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#C3C8BA] bg-[#FAF9F4] text-[#284615] transition hover:border-[#556349] hover:bg-[#E0E4D6] disabled:cursor-not-allowed disabled:opacity-40"
+                    className="flex h-8 w-8 items-center justify-center rounded-md border border-[#C3C8BA] bg-[#FAF9F4] text-[#284615] transition hover:border-[#556349] hover:bg-[#E0E4D6] disabled:cursor-not-allowed disabled:opacity-35"
                   >
-                    <ChevronLeft size={18} />
+                    <ChevronLeft size={15} />
                   </button>
 
-                  {Array.from(
-                    { length: totalPages },
-                    (_, index) => index + 1
-                  ).map((page) => (
-                    <button
-                      key={page}
-                      type="button"
-                      onClick={() => {
-                        setCurrentPage(page);
-                        setSelectedCategory(null);
-                      }}
-                      aria-label={`Go to page ${page}`}
-                      aria-current={
-                        currentPage === page ? "page" : undefined
-                      }
-                      className={`h-10 min-w-10 rounded-lg px-3 text-xs font-semibold transition ${
-                        currentPage === page
-                          ? "bg-[#284615] text-white"
-                          : "border border-[#C3C8BA] bg-[#FAF9F4] text-[#556349] hover:border-[#556349] hover:bg-[#E0E4D6]"
-                      }`}
-                    >
-                      {page}
-                    </button>
-                  ))}
+                  {/* Page numbers and ellipses */}
+                  {pageNumbers.map((page) => {
+                    if (typeof page === "string") {
+                      return (
+                        <span
+                          key={page}
+                          className="flex h-8 w-6 items-center justify-center text-[11px] text-[#74796D]"
+                          aria-hidden="true"
+                        >
+                          ...
+                        </span>
+                      );
+                    }
 
+                    return (
+                      <button
+                        key={page}
+                        type="button"
+                        onClick={() => {
+                          setCurrentPage(page);
+                          setSelectedCategory(null);
+                        }}
+                        aria-label={`Go to page ${page}`}
+                        aria-current={
+                          currentPage === page ? "page" : undefined
+                        }
+                        className={`h-8 min-w-8 rounded-md px-2 text-[11px] font-semibold transition ${
+                          currentPage === page
+                            ? "bg-[#284615] text-white shadow-sm"
+                            : "border border-[#C3C8BA] bg-[#FAF9F4] text-[#556349] hover:border-[#556349] hover:bg-[#E0E4D6]"
+                        }`}
+                      >
+                        {page}
+                      </button>
+                    );
+                  })}
+
+                  {/* Next */}
                   <button
                     type="button"
-                    onClick={() =>
+                    onClick={() => {
                       setCurrentPage((page) =>
                         Math.min(totalPages, page + 1)
-                      )
-                    }
+                      );
+                      setSelectedCategory(null);
+                    }}
                     disabled={currentPage === totalPages}
                     aria-label="Next page"
-                    className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#C3C8BA] bg-[#FAF9F4] text-[#284615] transition hover:border-[#556349] hover:bg-[#E0E4D6] disabled:cursor-not-allowed disabled:opacity-40"
+                    className="flex h-8 w-8 items-center justify-center rounded-md border border-[#C3C8BA] bg-[#FAF9F4] text-[#284615] transition hover:border-[#556349] hover:bg-[#E0E4D6] disabled:cursor-not-allowed disabled:opacity-35"
                   >
-                    <ChevronRight size={18} />
+                    <ChevronRight size={15} />
                   </button>
                 </div>
               )}
