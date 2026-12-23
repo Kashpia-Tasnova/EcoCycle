@@ -3,13 +3,14 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Menu,
   X,
   LayoutDashboard,
   LogOut,
+  ChevronDown,
 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import toast from "react-hot-toast";
@@ -28,6 +29,8 @@ export default function Navbar() {
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
+  const profileRef = useRef<HTMLDivElement>(null);
+
   const { data: session, isPending } = authClient.useSession();
   const user = session?.user;
 
@@ -35,6 +38,36 @@ export default function Navbar() {
     setMobileMenuOpen(false);
     setProfileMenuOpen(false);
   };
+
+  const closeProfileMenu = () => {
+    setProfileMenuOpen(false);
+  };
+
+  useEffect(() => {
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (
+        profileRef.current &&
+        !profileRef.current.contains(event.target as Node)
+      ) {
+        setProfileMenuOpen(false);
+      }
+    };
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setProfileMenuOpen(false);
+        setMobileMenuOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleOutsideClick);
+    document.addEventListener("keydown", handleEscape);
+
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, []);
 
   const getInitial = () => {
     const name = user?.name?.trim();
@@ -73,8 +106,7 @@ export default function Navbar() {
 
       toast.success("You have logged out successfully!");
 
-      setProfileMenuOpen(false);
-      setMobileMenuOpen(false);
+      closeMobileMenu();
 
       router.replace("/login");
       router.refresh();
@@ -92,6 +124,7 @@ export default function Navbar() {
       onClick={() => setProfileMenuOpen((previous) => !previous)}
       aria-label="Open profile menu"
       aria-expanded={profileMenuOpen}
+      aria-haspopup="true"
       title="Profile menu"
       className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-full border-2 border-[#284615] bg-[#284615] text-base font-bold text-white transition-all duration-200 hover:bg-[#3F5E2A] hover:shadow-md"
     >
@@ -110,17 +143,24 @@ export default function Navbar() {
     </button>
   );
 
-  const ProfileDropdown = () => (
-    <div className="absolute right-0 top-14 z-[60] w-[260px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-[#E3E3DE] bg-white shadow-xl">
+  const ProfileDropdown = ({ mobile = false }: { mobile?: boolean }) => (
+    <div
+      className={`absolute z-[60] w-[min(280px,calc(100vw-2rem))] overflow-hidden rounded-xl border border-[#E3E3DE] bg-white shadow-xl ${
+        mobile
+          ? "right-0 top-14"
+          : "right-0 top-14"
+      }`}
+      role="menu"
+    >
       {/* User Information */}
-      <div className="flex items-center gap-3 border-b border-[#E3E3DE] px-3.5 py-3">
-        <div className="flex h-[42px] w-[42px] shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#E3E3DE] bg-[#284615] text-lg font-bold text-white">
+      <div className="flex items-center gap-3 border-b border-[#E3E3DE] px-4 py-3.5">
+        <div className="flex h-[44px] w-[44px] shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#E3E3DE] bg-[#284615] text-lg font-bold text-white">
           {user?.image ? (
             <Image
               src={user.image}
               alt={user.name || "Profile image"}
-              width={42}
-              height={42}
+              width={44}
+              height={44}
               unoptimized
               className="h-full w-full object-cover"
             />
@@ -135,7 +175,7 @@ export default function Navbar() {
           </p>
 
           <p
-            className="mt-0.5 whitespace-nowrap text-[11px] leading-4 tracking-tight text-[#6B7065]"
+            className="break-all text-xs leading-5 text-[#6B7065]"
             title={user?.email || ""}
           >
             {user?.email}
@@ -147,8 +187,12 @@ export default function Navbar() {
       <div className="p-1.5">
         <Link
           href={dashboardHref}
-          onClick={() => setProfileMenuOpen(false)}
-          className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-[#1B1C19] transition-colors hover:bg-[#F5F4EF]"
+          onClick={() => {
+            closeProfileMenu();
+            if (mobile) setMobileMenuOpen(false);
+          }}
+          className="flex items-center gap-3 rounded-lg px-3 py-3 text-[#1B1C19] transition-colors hover:bg-[#F5F4EF]"
+          role="menuitem"
         >
           <LayoutDashboard size={19} strokeWidth={1.8} />
 
@@ -161,7 +205,8 @@ export default function Navbar() {
           type="button"
           onClick={handleLogout}
           disabled={loggingOut}
-          className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[#D71920] transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
+          className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left text-[#D71920] transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
+          role="menuitem"
         >
           <LogOut size={19} strokeWidth={1.8} />
 
@@ -199,11 +244,11 @@ export default function Navbar() {
 
   return (
     <header className="sticky top-0 z-50 w-full border-b border-[#C3C8BA] bg-white shadow-sm">
-      <nav className="container-main flex min-h-[76px] items-center justify-between">
+      <nav className="container-main flex min-h-[76px] items-center justify-between gap-3">
         {/* Logo */}
         <Link
           href="/"
-          className="flex shrink-0 items-center gap-2"
+          className="flex min-w-0 shrink-0 items-center gap-2"
           aria-label="EcoCycle home"
           onClick={closeMobileMenu}
         >
@@ -222,12 +267,12 @@ export default function Navbar() {
         </Link>
 
         {/* Desktop Navigation */}
-        <div className="hidden items-center gap-8 md:flex">
+        <div className="hidden items-center gap-5 lg:gap-8 md:flex">
           {navLinks.map((link) => (
             <Link
               key={link.name}
               href={link.href}
-              className="text-sm font-medium text-[#43483E] transition-colors duration-200 hover:text-[#284615]"
+              className="whitespace-nowrap text-sm font-medium text-[#43483E] transition-colors duration-200 hover:text-[#284615]"
             >
               {link.name}
             </Link>
@@ -235,11 +280,11 @@ export default function Navbar() {
         </div>
 
         {/* Desktop Authentication */}
-        <div className="hidden items-center gap-3 md:flex">
+        <div className="hidden shrink-0 items-center gap-3 md:flex">
           {isPending ? (
             <div className="h-10 w-10 animate-pulse rounded-full bg-[#F5F4EF]" />
           ) : user ? (
-            <div className="relative">
+            <div ref={profileRef} className="relative">
               <ProfileAvatar />
 
               {profileMenuOpen && <ProfileDropdown />}
@@ -256,7 +301,7 @@ export default function Navbar() {
             setMobileMenuOpen((previous) => !previous);
             setProfileMenuOpen(false);
           }}
-          className="flex h-10 w-10 items-center justify-center rounded-lg text-[#284615] transition-colors hover:bg-[#F5F4EF] md:hidden"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[#284615] transition-colors hover:bg-[#F5F4EF] md:hidden"
           aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
           aria-expanded={mobileMenuOpen}
         >
@@ -266,7 +311,7 @@ export default function Navbar() {
 
       {/* Mobile Navigation */}
       {mobileMenuOpen && (
-        <div className="border-t border-[#C3C8BA] bg-[#FAF9F4] px-6 py-5 md:hidden">
+        <div className="border-t border-[#C3C8BA] bg-[#FAF9F4] px-4 py-5 sm:px-6 md:hidden">
           <div className="flex flex-col gap-1">
             {navLinks.map((link) => (
               <Link
@@ -280,14 +325,65 @@ export default function Navbar() {
             ))}
           </div>
 
-          <div className="mt-4 flex items-center justify-center gap-3 border-t border-[#C3C8BA] pt-4">
+          <div className="mt-4 border-t border-[#C3C8BA] pt-4">
             {isPending ? (
-              <div className="h-10 w-10 animate-pulse rounded-full bg-[#E9E8E3]" />
+              <div className="flex justify-center">
+                <div className="h-10 w-10 animate-pulse rounded-full bg-[#E9E8E3]" />
+              </div>
             ) : user ? (
-              <div className="relative">
-                <ProfileAvatar />
+              <div
+                ref={profileRef}
+                className="relative flex w-full items-center justify-between gap-3"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#284615] text-sm font-bold text-white">
+                    {user?.image ? (
+                      <Image
+                        src={user.image}
+                        alt={user.name || "Profile image"}
+                        width={40}
+                        height={40}
+                        unoptimized
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      getInitial()
+                    )}
+                  </div>
 
-                {profileMenuOpen && <ProfileDropdown />}
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold text-[#1B1C19]">
+                      {user?.name || "EcoCycle User"}
+                    </p>
+                    <p className="truncate text-xs text-[#6B7065]">
+                      {user?.email}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setProfileMenuOpen((previous) => !previous)
+                  }
+                  aria-label="Open profile menu"
+                  aria-expanded={profileMenuOpen}
+                  aria-haspopup="true"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#DDE1D7] text-[#284615] transition-colors hover:bg-[#F5F4EF]"
+                >
+                  <ChevronDown
+                    size={20}
+                    className={`transition-transform duration-200 ${
+                      profileMenuOpen ? "rotate-180" : ""
+                    }`}
+                  />
+                </button>
+
+                {profileMenuOpen && (
+                  <div className="absolute right-0 top-12 z-[60] w-full max-w-[320px]">
+                    <ProfileDropdown mobile />
+                  </div>
+                )}
               </div>
             ) : (
               <div className="flex w-full flex-col gap-3">
