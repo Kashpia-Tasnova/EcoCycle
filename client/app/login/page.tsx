@@ -7,6 +7,8 @@ import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
 import { toast } from "react-hot-toast";
 
+const FRONTEND_URL = "https://ecocycle-client-pi.vercel.app";
+
 export default function LoginPage() {
   const router = useRouter();
 
@@ -55,7 +57,9 @@ export default function LoginPage() {
       }
 
       router.refresh();
-    } catch {
+    } catch (error) {
+      console.error("Email login error:", error);
+
       const message = "Something went wrong. Please try again.";
 
       setError(message);
@@ -70,17 +74,13 @@ export default function LoginPage() {
     setLoading(true);
 
     try {
-      // Always return to the frontend, never the backend API.
-      const frontendRedirectURL = new URL(
-        "/auth/redirect",
-        window.location.origin
-      ).toString();
-
-      const { error: socialError } = await authClient.signIn.social({
-        provider: "google",
-        callbackURL: frontendRedirectURL,
-        newUserCallbackURL: frontendRedirectURL,
-      });
+      const { error: socialError } =
+        await authClient.signIn.social({
+          provider: "google",
+          callbackURL: `${FRONTEND_URL}/auth/redirect`,
+          newUserCallbackURL: `${FRONTEND_URL}/auth/redirect`,
+          errorCallbackURL: `${FRONTEND_URL}/login`,
+        });
 
       if (socialError) {
         throw new Error(
