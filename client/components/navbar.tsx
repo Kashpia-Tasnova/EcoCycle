@@ -4,7 +4,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
 import {
   Menu,
   X,
@@ -24,6 +24,7 @@ const navLinks = [
 
 export default function Navbar() {
   const router = useRouter();
+  const pathname = usePathname();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
@@ -41,6 +42,14 @@ export default function Navbar() {
 
   const closeProfileMenu = () => {
     setProfileMenuOpen(false);
+  };
+
+  const isActiveLink = (href: string) => {
+    if (href === "/") {
+      return pathname === "/";
+    }
+
+    return pathname === href || pathname.startsWith(`${href}/`);
   };
 
   useEffect(() => {
@@ -146,13 +155,10 @@ export default function Navbar() {
   const ProfileDropdown = ({ mobile = false }: { mobile?: boolean }) => (
     <div
       className={`absolute z-[60] w-[min(280px,calc(100vw-2rem))] overflow-hidden rounded-xl border border-[#E3E3DE] bg-white shadow-xl ${
-        mobile
-          ? "right-0 top-14"
-          : "right-0 top-14"
+        mobile ? "right-0 top-14" : "right-0 top-14"
       }`}
       role="menu"
     >
-      {/* User Information */}
       <div className="flex items-center gap-3 border-b border-[#E3E3DE] px-4 py-3.5">
         <div className="flex h-[44px] w-[44px] shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#E3E3DE] bg-[#284615] text-lg font-bold text-white">
           {user?.image ? (
@@ -183,7 +189,6 @@ export default function Navbar() {
         </div>
       </div>
 
-      {/* Dashboard and Logout */}
       <div className="p-1.5">
         <Link
           href={dashboardHref}
@@ -195,10 +200,7 @@ export default function Navbar() {
           role="menuitem"
         >
           <LayoutDashboard size={19} strokeWidth={1.8} />
-
-          <span className="text-sm font-medium">
-            Dashboard
-          </span>
+          <span className="text-sm font-medium">Dashboard</span>
         </Link>
 
         <button
@@ -209,7 +211,6 @@ export default function Navbar() {
           role="menuitem"
         >
           <LogOut size={19} strokeWidth={1.8} />
-
           <span className="text-sm font-medium">
             {loggingOut ? "Logging out..." : "Logout"}
           </span>
@@ -267,16 +268,33 @@ export default function Navbar() {
         </Link>
 
         {/* Desktop Navigation */}
-        <div className="hidden items-center gap-5 lg:gap-8 md:flex">
-          {navLinks.map((link) => (
-            <Link
-              key={link.name}
-              href={link.href}
-              className="whitespace-nowrap text-sm font-medium text-[#43483E] transition-colors duration-200 hover:text-[#284615]"
-            >
-              {link.name}
-            </Link>
-          ))}
+        <div className="hidden items-center gap-5 md:flex lg:gap-8">
+          {navLinks.map((link) => {
+            const active = isActiveLink(link.href);
+
+            return (
+              <Link
+                key={link.name}
+                href={link.href}
+                aria-current={active ? "page" : undefined}
+                className={`group relative whitespace-nowrap py-2 text-sm font-medium transition-colors duration-200 ${
+                  active
+                    ? "text-[#284615]"
+                    : "text-[#43483E] hover:text-[#284615]"
+                }`}
+              >
+                {link.name}
+
+                <span
+                  className={`absolute bottom-0 left-0 h-[2px] rounded-full bg-[#284615] transition-all duration-300 ease-out ${
+                    active
+                      ? "w-full"
+                      : "w-0 group-hover:w-full"
+                  }`}
+                />
+              </Link>
+            );
+          })}
         </div>
 
         {/* Desktop Authentication */}
@@ -286,7 +304,6 @@ export default function Navbar() {
           ) : user ? (
             <div ref={profileRef} className="relative">
               <ProfileAvatar />
-
               {profileMenuOpen && <ProfileDropdown />}
             </div>
           ) : (
@@ -313,16 +330,31 @@ export default function Navbar() {
       {mobileMenuOpen && (
         <div className="border-t border-[#C3C8BA] bg-[#FAF9F4] px-4 py-5 sm:px-6 md:hidden">
           <div className="flex flex-col gap-1">
-            {navLinks.map((link) => (
-              <Link
-                key={link.name}
-                href={link.href}
-                onClick={closeMobileMenu}
-                className="rounded-lg px-3 py-3 text-sm font-medium text-[#43483E] transition-colors hover:bg-[#F5F4EF] hover:text-[#284615]"
-              >
-                {link.name}
-              </Link>
-            ))}
+            {navLinks.map((link) => {
+              const active = isActiveLink(link.href);
+
+              return (
+                <Link
+                  key={link.name}
+                  href={link.href}
+                  onClick={closeMobileMenu}
+                  aria-current={active ? "page" : undefined}
+                  className={`relative rounded-lg px-3 py-3 text-sm font-medium transition-colors duration-200 ${
+                    active
+                      ? "bg-[#E9EDE2] text-[#284615]"
+                      : "text-[#43483E] hover:bg-[#F5F4EF] hover:text-[#284615]"
+                  }`}
+                >
+                  <span>{link.name}</span>
+
+                  <span
+                    className={`absolute bottom-2 left-3 h-[2px] rounded-full bg-[#284615] transition-all duration-300 ${
+                      active ? "w-8" : "w-0"
+                    }`}
+                  />
+                </Link>
+              );
+            })}
           </div>
 
           <div className="mt-4 border-t border-[#C3C8BA] pt-4">

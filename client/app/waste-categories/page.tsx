@@ -3,7 +3,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "motion/react";
+import { authClient } from "@/lib/auth-client";
 import {
   AlertCircle,
   ArrowRight,
@@ -49,6 +51,9 @@ const stagger = {
 };
 
 export default function WasteCategoriesPage() {
+  const router = useRouter();
+  const { data: session, isPending } = authClient.useSession();
+
   const [categories, setCategories] = useState<WasteCategory[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -56,6 +61,28 @@ export default function WasteCategoriesPage() {
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+
+  // Role-based Get Started redirect
+  const handleGetStarted = () => {
+    if (isPending) return;
+
+    if (!session?.user) {
+      router.push("/login");
+      return;
+    }
+
+    const role = (
+      session.user as typeof session.user & { role?: string }
+    ).role?.toLowerCase();
+
+    if (role === "admin") {
+      router.push("/admin/dashboard");
+    } else if (role === "operator") {
+      router.push("/operator/dashboard");
+    } else {
+      router.push("/customer/dashboard/request-pickup");
+    }
+  };
 
   const fetchCategories = useCallback(async () => {
     try {
@@ -207,9 +234,7 @@ export default function WasteCategoriesPage() {
                 Browse categories
               </Link>
 
-              <span className="text-xs text-white/55">
-                Give your materials another purpose.
-              </span>
+             
             </div>
 
             <div className="mt-8 flex items-center gap-3 border-t border-white/15 pt-5">
@@ -907,12 +932,14 @@ export default function WasteCategoriesPage() {
               </p>
             </div>
 
-            <Link
-              href="/register"
-              className="inline-flex min-h-12 shrink-0 items-center justify-center self-start rounded-lg bg-[#FAF9F4] px-7 py-3.5 text-sm font-semibold text-[#284615] transition duration-300 hover:-translate-y-0.5 hover:bg-[#D9E8C8] lg:self-center"
+            <button
+              type="button"
+              onClick={handleGetStarted}
+              disabled={isPending}
+              className="inline-flex min-h-12 shrink-0 items-center justify-center self-start rounded-lg bg-[#FAF9F4] px-7 py-3.5 text-sm font-semibold text-[#284615] transition duration-300 hover:-translate-y-0.5 hover:bg-[#D9E8C8] disabled:cursor-wait disabled:opacity-70 lg:self-center"
             >
               Get started
-            </Link>
+            </button>
           </div>
 
           <div className="mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-white/15 pt-5">

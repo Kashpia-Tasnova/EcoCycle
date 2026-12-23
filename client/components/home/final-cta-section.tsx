@@ -2,10 +2,36 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { motion } from "motion/react";
-import { ArrowRight, Leaf, Recycle } from "lucide-react";
+import { Leaf, Recycle } from "lucide-react";
+import { authClient } from "@/lib/auth-client";
 
 export default function FinalCTASection() {
+  const router = useRouter();
+  const { data: session, isPending } = authClient.useSession();
+
+  const handlePickupClick = () => {
+    if (isPending) return;
+
+    if (!session?.user) {
+      router.push("/login");
+      return;
+    }
+
+    const role = (
+      session.user as typeof session.user & { role?: string }
+    ).role?.toLowerCase();
+
+    if (role === "admin") {
+      router.push("/admin/dashboard");
+    } else if (role === "operator") {
+      router.push("/operator/dashboard");
+    } else {
+      router.push("/customer/dashboard/request-pickup");
+    }
+  };
+
   return (
     <section className="w-full bg-[#284615] py-14 sm:py-20 lg:py-24">
       <div className="w-full px-5 sm:px-8 lg:px-12">
@@ -47,13 +73,14 @@ export default function FinalCTASection() {
 
             {/* Buttons */}
             <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-              <Link
-                href="/register"
-                className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-white px-6 py-3 text-sm font-bold text-[#284615] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#F5F4EF] sm:w-auto"
+              <button
+                type="button"
+                onClick={handlePickupClick}
+                disabled={isPending}
+                className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-white px-6 py-3 text-sm font-bold text-[#284615] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#F5F4EF] disabled:cursor-wait disabled:opacity-70 sm:w-auto"
               >
                 Start a Collection
-          
-              </Link>
+              </button>
 
               <Link
                 href="/waste-categories"

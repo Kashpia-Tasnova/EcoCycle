@@ -1,6 +1,7 @@
 
 "use client";
 
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { motion } from "motion/react";
 import {
@@ -9,6 +10,7 @@ import {
   ListChecks,
   Bot,
 } from "lucide-react";
+import { authClient } from "@/lib/auth-client";
 
 const features = [
   {
@@ -62,6 +64,34 @@ const containerVariants = {
 };
 
 export default function WhyChooseUsSection() {
+  const router = useRouter();
+
+  const handleCollectionClick = async () => {
+    try {
+      const { data, error } = await authClient.getSession();
+
+      if (error || !data?.user) {
+        router.push("/login");
+        return;
+      }
+
+      const role = (
+        data.user as typeof data.user & { role?: string }
+      ).role?.toLowerCase();
+
+      if (role === "admin") {
+        router.push("/admin/dashboard");
+      } else if (role === "operator") {
+        router.push("/operator/dashboard");
+      } else {
+        router.push("/customer/dashboard/request-pickup");
+      }
+    } catch (error) {
+      console.error("Collection button navigation error:", error);
+      router.push("/login");
+    }
+  };
+
   return (
     <section className="relative overflow-hidden bg-[#F5F4EF] py-16 sm:py-20 lg:py-24">
       <div className="container-main">
@@ -96,12 +126,13 @@ export default function WhyChooseUsSection() {
 
             {/* Action Buttons */}
             <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-              <Link
-                href="/register"
+              <button
+                type="button"
+                onClick={handleCollectionClick}
                 className="inline-flex min-h-11 items-center justify-center rounded-lg bg-[#284615] px-5 py-3 text-sm font-semibold text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#3F5E2A] hover:shadow-md"
               >
                 Start your first collection request
-              </Link>
+              </button>
 
               <Link
                 href="/about-us"

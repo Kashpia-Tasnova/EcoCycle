@@ -7,8 +7,6 @@ import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
 import { toast } from "react-hot-toast";
 
-const FRONTEND_URL = "https://ecocycle-client-pi.vercel.app";
-
 function EyeIcon({ visible }: { visible: boolean }) {
   return visible ? (
     <svg
@@ -77,11 +75,17 @@ export default function LoginPage() {
 
       const sessionResult = await authClient.getSession();
 
+      if (sessionResult.error || !sessionResult.data?.user) {
+        throw new Error(
+          "Login succeeded, but your session could not be verified. Please try again."
+        );
+      }
+
       const role = (
-        sessionResult.data?.user as
+        sessionResult.data.user as
           | { role?: string }
           | undefined
-      )?.role;
+      )?.role?.toLowerCase();
 
       toast.success("Welcome back! You have signed in successfully.");
 
@@ -97,7 +101,10 @@ export default function LoginPage() {
     } catch (error) {
       console.error("Email login error:", error);
 
-      const message = "Something went wrong. Please try again.";
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Something went wrong. Please try again.";
 
       setError(message);
       toast.error(message);
@@ -110,13 +117,16 @@ export default function LoginPage() {
     setError("");
     setLoading(true);
 
+    // Automatically use the frontend currently being accessed.
+    const currentFrontendUrl = window.location.origin;
+
     try {
       const { error: socialError } =
         await authClient.signIn.social({
           provider: "google",
-          callbackURL: `${FRONTEND_URL}/auth/redirect`,
-          newUserCallbackURL: `${FRONTEND_URL}/auth/redirect`,
-          errorCallbackURL: `${FRONTEND_URL}/login`,
+          callbackURL: `${currentFrontendUrl}/auth/redirect`,
+          newUserCallbackURL: `${currentFrontendUrl}/auth/redirect`,
+          errorCallbackURL: `${currentFrontendUrl}/login`,
         });
 
       if (socialError) {
@@ -196,8 +206,12 @@ export default function LoginPage() {
 
                 <button
                   type="button"
-                  onClick={() => setShowPassword((previous) => !previous)}
-                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  onClick={() =>
+                    setShowPassword((previous) => !previous)
+                  }
+                  aria-label={
+                    showPassword ? "Hide password" : "Show password"
+                  }
                   aria-pressed={showPassword}
                   className="absolute inset-y-0 right-0 flex items-center justify-center px-4 text-[#6B7065] transition hover:text-[#284615] focus:outline-none"
                 >

@@ -18,22 +18,34 @@ interface UploadResponse {
   data?: UploadedProfileImage;
 }
 
-const FRONTEND_URL = "https://ecocycle-client-pi.vercel.app";
-
 function EyeIcon({ visible }: { visible: boolean }) {
   return visible ? (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
-      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"
-      className="h-5 w-5" aria-hidden="true">
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-5 w-5"
+      aria-hidden="true"
+    >
       <path d="M3 3l18 18" />
       <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" />
       <path d="M9.9 5.2A11 11 0 0 1 12 5c5 0 9 4.5 10 7-0.5 1.2-1.4 2.4-2.6 3.4" />
       <path d="M6.2 6.2C3.9 7.7 2.5 9.7 2 12c1 2.5 5 7 10 7 1.2 0 2.4-.2 3.4-.7" />
     </svg>
   ) : (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
-      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"
-      className="h-5 w-5" aria-hidden="true">
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-5 w-5"
+      aria-hidden="true"
+    >
       <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z" />
       <circle cx="12" cy="12" r="3" />
     </svg>
@@ -204,6 +216,8 @@ export default function RegisterPage() {
     try {
       const uploadedImage = await uploadProfileImage();
 
+      const currentFrontendUrl = window.location.origin;
+
       const { data, error } = await authClient.signUp.email({
         name: fullName.trim(),
         email: email.trim().toLowerCase(),
@@ -217,7 +231,7 @@ export default function RegisterPage() {
             }
           : {}),
 
-        callbackURL: `${FRONTEND_URL}/customer/dashboard`,
+        callbackURL: `${currentFrontendUrl}/customer/dashboard`,
       });
 
       if (error) {
@@ -262,15 +276,17 @@ export default function RegisterPage() {
     setMessage("");
     setIsSubmitting(true);
 
+    const currentFrontendUrl = window.location.origin;
+
     try {
       const frontendRedirectURL =
-        `${FRONTEND_URL}/auth/redirect`;
+        `${currentFrontendUrl}/auth/redirect`;
 
       const { error } = await authClient.signIn.social({
         provider: "google",
         callbackURL: frontendRedirectURL,
         newUserCallbackURL: frontendRedirectURL,
-        errorCallbackURL: `${FRONTEND_URL}/register`,
+        errorCallbackURL: `${currentFrontendUrl}/register`,
       });
 
       if (error) {
@@ -365,7 +381,6 @@ export default function RegisterPage() {
               />
             </div>
 
-            {/* Password with visibility toggle */}
             <div>
               <label htmlFor="password" className={labelClass}>
                 Password
@@ -388,7 +403,9 @@ export default function RegisterPage() {
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  aria-label={
+                    showPassword ? "Hide password" : "Show password"
+                  }
                   aria-pressed={showPassword}
                   className="absolute inset-y-0 right-0 flex w-12 items-center justify-center text-[#8A8F82] transition hover:text-[#284615]"
                 >
@@ -401,7 +418,6 @@ export default function RegisterPage() {
               </p>
             </div>
 
-            {/* Confirm Password with visibility toggle */}
             <div>
               <label htmlFor="confirmPassword" className={labelClass}>
                 Confirm Password
@@ -437,7 +453,6 @@ export default function RegisterPage() {
               </div>
             </div>
 
-            {/* Optional Profile Image */}
             <div>
               <label className={labelClass}>
                 Profile Image{" "}
@@ -557,10 +572,22 @@ export default function RegisterPage() {
               className="h-5 w-5"
               aria-hidden="true"
             >
-              <path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.6c3.9-3.6 6.1-8.9 6.1-15Z" />
-              <path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.8l-6.6-5.1c-1.8 1.2-4.1 2-6.9 2-5.3 0-9.8-3.6-11.4-8.4H5.8v5.3A20 20 0 0 0 24 44Z" />
-              <path fill="#FBBC05" d="M12.6 27.7a12 12 0 0 1 0-7.4V15H5.8a20 20 0 0 0 0 18Z" />
-              <path fill="#EA4335" d="M24 12.1c3 0 5.7 1 7.8 3.1l5.8-5.8A19.5 19.5 0 0 0 24 4 20 20 0 0 0 5.8 15l6.8 5.3c1.6-4.8 6.1-8.2 11.4-8.2Z" />
+              <path
+                fill="#4285F4"
+                d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.6c3.9-3.6 6.1-8.9 6.1-15Z"
+              />
+              <path
+                fill="#34A853"
+                d="M24 44c5.5 0 10.1-1.8 13.5-4.8l-6.6-5.1c-1.8 1.2-4.1 2-6.9 2-5.3 0-9.8-3.6-11.4-8.4H5.8v5.3A20 20 0 0 0 24 44Z"
+              />
+              <path
+                fill="#FBBC05"
+                d="M12.6 27.7a12 12 0 0 1 0-7.4V15H5.8a20 20 0 0 0 0 18Z"
+              />
+              <path
+                fill="#EA4335"
+                d="M24 12.1c3 0 5.7 1 7.8 3.1l5.8-5.8A19.5 19.5 0 0 0 24 4 20 20 0 0 0 5.8 15l6.8 5.3c1.6-4.8 6.1-8.2 11.4-8.2Z"
+              />
             </svg>
 
             Continue with Google

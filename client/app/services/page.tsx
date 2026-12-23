@@ -3,7 +3,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { motion } from "motion/react";
+import { authClient } from "@/lib/auth-client";
 import {
   Check,
   CheckCircle2,
@@ -139,9 +141,33 @@ const serviceIconBackgrounds: Record<ServiceTone, string> = {
 };
 
 export default function ServicesPage() {
+  const router = useRouter();
+  const { data: session, isPending } = authClient.useSession();
+
   const [categories, setCategories] = useState<WasteCategory[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  const handleGetStarted = () => {
+    if (isPending) return;
+
+    if (!session?.user) {
+      router.push("/login");
+      return;
+    }
+
+    const role = (
+      session.user as typeof session.user & { role?: string }
+    ).role?.toLowerCase();
+
+    if (role === "admin") {
+      router.push("/admin/dashboard");
+    } else if (role === "operator") {
+      router.push("/operator/dashboard");
+    } else {
+      router.push("/customer/dashboard/request-pickup");
+    }
+  };
 
   const fetchCategories = useCallback(async () => {
     try {
@@ -258,16 +284,13 @@ export default function ServicesPage() {
             className="relative mx-auto flex w-full max-w-[490px] items-center justify-center py-10 sm:py-14"
           >
             <div className="w-full">
-              {/* Illustration heading */}
               <div className="mb-9 flex items-center justify-between">
                 <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#D9E8C8]/80">
                   A simple journey
                 </span>
               </div>
 
-              {/* Three stages */}
               <div className="relative grid grid-cols-3 gap-3 sm:gap-5">
-                {/* Connecting line */}
                 <div className="absolute left-[16%] right-[16%] top-[51px] h-px bg-[#D9E8C8]/40" />
 
                 {/* Collection */}
@@ -746,12 +769,14 @@ export default function ServicesPage() {
             </p>
           </div>
 
-          <Link
-            href="/register"
-            className="inline-flex shrink-0 items-center justify-center self-start rounded-lg bg-[#FAF9F4] px-5 py-3.5 text-sm font-semibold text-[#284615] transition duration-300 hover:-translate-y-1 hover:bg-[#D9E8C8] md:self-center"
+          <button
+            type="button"
+            onClick={handleGetStarted}
+            disabled={isPending}
+            className="inline-flex shrink-0 items-center justify-center self-start rounded-lg bg-[#FAF9F4] px-5 py-3.5 text-sm font-semibold text-[#284615] transition duration-300 hover:-translate-y-1 hover:bg-[#D9E8C8] disabled:cursor-wait disabled:opacity-70 md:self-center"
           >
             Get started
-          </Link>
+          </button>
         </div>
       </section>
     </main>
