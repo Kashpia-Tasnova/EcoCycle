@@ -1,57 +1,64 @@
 # 🌱 EcoCycle – Smart Waste Collection & Recycling Platform
 
-EcoCycle is a smart, web-based waste collection and recycling management platform designed to make waste disposal easier, improve recycling practices, and support a cleaner and greener environment.
+EcoCycle is a smart waste collection and recycling platform designed to make waste management easier, more organized, and environmentally friendly. It connects customers, operators, and administrators through a centralized platform for managing waste collection requests, recycling activities, and payments.
 
-The platform connects customers, waste collection operators, and administrators through a centralized system.
+## 🌐 Live Demo
 
----
+- **Frontend (Vercel):** https://ecocycle-client-pi.vercel.app
+- **Backend API (Vercel):** https://ecocycle-server-mu.vercel.app
+- **GitHub Repository:** https://github.com/Kashpia-Tasnova/EcoCycle
 
-## 🌐 Live Application
+## 🔐 Demo Login Credentials
 
-| Service | URL |
-|---|---|
-| Frontend | https://ecocycle-client-pi.vercel.app |
-| Backend API | https://ecocycle-server-mu.vercel.app |
-| GitHub Repository | https://github.com/Kashpia-Tasnova/EcoCycle |
+### 👑 Administrator Account
 
----
+- **Email:** `ecocycle@admin.com`
+- **Password:** `Admin@123`
 
-## ✨ Key Features
+### 🚛 Operator Account
+
+- **Email:** `abir@ecocycle.com`
+- **Password:** `12345678`
+
+### 👤 Customer Account
+
+- **Email:** `[YOUR_CUSTOMER_EMAIL]`
+- **Password:** `[YOUR_CUSTOMER_PASSWORD]`
+
+## ✨ Features
 
 ### 👤 Customer
+
 - Register and log in using email and password.
-- Sign in using Google.
-- Manage personal profile information and profile image.
-- Submit waste pickup requests.
+- Google authentication.
+- Manage personal profile information.
+- Submit waste collection requests.
 - Select multiple waste categories.
-- Select service areas and provide pickup details.
 - Upload waste images.
-- Track pickup request status.
+- View and track collection requests.
 - View payment history.
 - Make payments through Stripe.
-- Interact with the AI-powered recycling assistant.
+- Access the AI-powered recycling assistant.
 
-### 🛡️ Administrator
+### 🛠️ Administrator
+
 - Secure administrator authentication.
-- View dashboard statistics.
+- Admin dashboard with platform statistics.
 - Manage waste categories.
-- Manage waste collection pricing.
-- Create and manage operators.
-- Assign service areas to operators.
+- Add, update, and manage waste category pricing.
 - Manage service areas.
-- Manage recycling centers.
-- Monitor waste collection requests.
+- Create, update, activate, and deactivate operators.
+- Assign service areas to operators.
+- Manage waste collection requests.
+- Manage recycling center information.
 
 ### 🚛 Operator
-- Dedicated operator authentication.
-- Role-based dashboard access.
-- Assigned service area management.
-- Waste collection workflow.
-- Request status management.
 
----
+- Dedicated operator account and role.
+- Operator accounts are created by administrators.
+- Service-area assignment is managed by administrators.
 
-## 🛠️ Technology Stack
+## 🧰 Technology Stack
 
 ### Frontend
 - Next.js
@@ -60,7 +67,8 @@ The platform connects customers, waste collection operators, and administrators 
 - Tailwind CSS
 - Lucide React
 - Motion
-- Better Auth
+- shadcn/ui
+- React Hot Toast
 
 ### Backend
 - Node.js
@@ -70,16 +78,25 @@ The platform connects customers, waste collection operators, and administrators 
 - Better Auth
 - JSON Web Token (JWT)
 
-### Third-Party Services
-- Stripe – Online payment processing.
-- Cloudinary – Image storage and management.
-- Google OAuth – Google authentication.
-- Gemini AI – AI-powered recycling assistant.
-- Vercel – Application deployment.
+### Authentication & Security
+- Better Auth
+- Email and password authentication
+- Google OAuth
+- JWT-based authentication
+- Role-based access control
 
----
+### Payment & Storage
+- Stripe
+- Cloudinary
+- Multer
 
-## 📁 Project Structure
+### AI Integration
+- Google Gemini AI
+
+### Deployment
+- Vercel
+
+## 🏗️ Project Structure
 
 ```text
 EcoCycle/
@@ -89,7 +106,8 @@ EcoCycle/
 │   ├── components/
 │   ├── lib/
 │   ├── public/
-│   └── package.json
+│   ├── package.json
+│   └── ...
 │
 ├── server/
 │   ├── src/
@@ -99,7 +117,9 @@ EcoCycle/
 │   │   ├── repositories/
 │   │   ├── routes/
 │   │   ├── scripts/
+│   │   ├── services/
 │   │   └── types/
-│   └── package.json
+│   ├── package.json
+│   └── ...
 │
 └── README.md
