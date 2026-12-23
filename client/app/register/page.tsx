@@ -18,6 +18,8 @@ interface UploadResponse {
   data?: UploadedProfileImage;
 }
 
+const FRONTEND_URL = "https://ecocycle-client-pi.vercel.app";
+
 export default function RegisterPage() {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -130,6 +132,8 @@ export default function RegisterPage() {
       }
     };
 
+  // Email and password registration.
+  // Public registration always creates a Customer account.
   const handleRegister = async (
     e: React.FormEvent<HTMLFormElement>
   ) => {
@@ -187,13 +191,15 @@ export default function RegisterPage() {
         email: email.trim().toLowerCase(),
         password,
         phone: phone.trim(),
+
         ...(uploadedImage
           ? {
               image: uploadedImage.imageUrl,
               imagePublicId: uploadedImage.publicId,
             }
           : {}),
-        callbackURL: "/customer/dashboard",
+
+        callbackURL: `${FRONTEND_URL}/customer/dashboard`,
       });
 
       if (error) {
@@ -214,9 +220,9 @@ export default function RegisterPage() {
         duration: 5000,
       });
 
-      // Give the success toast time to appear before navigation.
       setTimeout(() => {
         router.replace("/customer/dashboard");
+        router.refresh();
       }, 800);
     } catch (error) {
       console.error("Registration error:", error);
@@ -232,20 +238,24 @@ export default function RegisterPage() {
     }
   };
 
+  // Google registration.
+  // After Google authentication, return to the frontend
+  // authentication redirect page for role-based navigation.
   const handleGoogleRegister = async () => {
+    if (isSubmitting) return;
+
     setMessage("");
     setIsSubmitting(true);
 
     try {
-      const frontendRedirectURL = new URL(
-        "/auth/redirect",
-        window.location.origin
-      ).toString();
+      const frontendRedirectURL =
+        `${FRONTEND_URL}/auth/redirect`;
 
       const { error } = await authClient.signIn.social({
         provider: "google",
         callbackURL: frontendRedirectURL,
         newUserCallbackURL: frontendRedirectURL,
+        errorCallbackURL: `${FRONTEND_URL}/register`,
       });
 
       if (error) {
