@@ -803,7 +803,7 @@ export default function WasteCategoriesPage() {
                         type="button"
                         onClick={() => toggleDetails(category._id)}
                         aria-expanded={isSelected}
-                        className="mt-5 flex w-full items-center justify-between border-t border-[#E3E3DE] pt-4 text-left text-xs font-semibold text-[#284615] transition-colors hover:text-[#B45309]"
+                       className="mt-5 flex w-full items-center justify-between border-t border-[#E3E3DE] pt-4 pb-2 text-left text-xs font-semibold text-[#284615] transition-colors hover:text-[#B45309]"
                       >
                         {isSelected
                           ? "Close category details"
