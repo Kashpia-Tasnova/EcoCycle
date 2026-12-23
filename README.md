@@ -22,8 +22,8 @@ EcoCycle is a smart waste collection and recycling platform designed to make was
 
 ### 👤 Customer Account
 
-- **Email:** `[YOUR_CUSTOMER_EMAIL]`
-- **Password:** `[YOUR_CUSTOMER_PASSWORD]`
+- **Email:** `[nasrin@gmail.com]`
+- **Password:** `[123456789]`
 
 ## ✨ Features
 
