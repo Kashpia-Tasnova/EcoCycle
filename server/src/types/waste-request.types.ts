@@ -1,3 +1,4 @@
+
 import { ObjectId } from "mongodb";
 
 export type WasteRequestStatus =
@@ -36,7 +37,10 @@ export interface WasteRequestItem {
   recyclingStatus?: RecyclingStatus;
 
   description?: string;
+
+  // Customer waste images
   imageUrl?: string;
+  imageUrls?: string[];
 }
 
 export interface WasteRequestAddress {
@@ -89,6 +93,7 @@ export interface WasteRequest {
   collectionDate?: Date;
   collectionNotes?: string;
   collectionProofImageUrl?: string;
+  collectionProofImageUrls?: string[];
 
   // Rejection and cancellation
   rejectionReason?: string;

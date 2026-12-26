@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -77,12 +78,16 @@ interface ApiResponse<T> {
   data: T;
 }
 
+interface WasteImageForm {
+  imageUrl: string;
+  imageName: string;
+}
+
 interface WasteItemForm {
   categoryId: string;
   estimatedWeightKg: string;
   description: string;
-  imageUrl: string;
-  imageName: string;
+  images: WasteImageForm[];
   uploading: boolean;
 }
 
@@ -100,6 +105,16 @@ interface PickupFormData {
 interface SubmittedRequest {
   requestNumber?: string;
 }
+
+const MAX_IMAGES_PER_CATEGORY = 10;
+const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
+
+const ALLOWED_IMAGE_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/avif",
+];
 
 const navigationItems = [
   {
@@ -151,11 +166,6 @@ const inputClass =
 
 const labelClass = "text-sm font-semibold text-[#283323]";
 
-const fadeUp = {
-  hidden: { opacity: 0, y: 18 },
-  visible: { opacity: 1, y: 0 },
-};
-
 function getInitials(name: string) {
   return name
     .trim()
@@ -203,14 +213,12 @@ function DashboardSkeleton() {
 export default function RequestPickupPage() {
   const router = useRouter();
 
-  // Customer dashboard layout state
   const [profile, setProfile] = useState<CustomerProfile | null>(null);
   const [profileLoading, setProfileLoading] = useState(true);
   const [profileError, setProfileError] = useState("");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
 
-  // Pickup form state
   const [categories, setCategories] = useState<WasteCategory[]>([]);
   const [serviceAreas, setServiceAreas] = useState<ServiceArea[]>([]);
   const [categoriesLoading, setCategoriesLoading] = useState(true);
@@ -228,7 +236,6 @@ export default function RequestPickupPage() {
 
   const minimumDate = useMemo(() => getLocalDate(), []);
 
-  // Load customer profile for the shared dashboard header/sidebar.
   const loadProfile = useCallback(async () => {
     try {
       setProfileLoading(true);
@@ -282,7 +289,6 @@ export default function RequestPickupPage() {
     void loadProfile();
   }, [loadProfile]);
 
-  // Load active categories and service areas.
   const loadFormData = useCallback(async () => {
     const apiUrl = (
       process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"
@@ -425,8 +431,7 @@ export default function RequestPickupPage() {
           categoryId: category._id,
           estimatedWeightKg: "",
           description: "",
-          imageUrl: "",
-          imageName: "",
+          images: [],
           uploading: false,
         },
       ];
@@ -435,7 +440,7 @@ export default function RequestPickupPage() {
 
   const updateItem = (
     categoryId: string,
-    field: keyof WasteItemForm,
+    field: "estimatedWeightKg" | "description" | "uploading",
     value: string | boolean
   ) => {
     setItems((previous) =>
@@ -469,82 +474,168 @@ export default function RequestPickupPage() {
     }));
   };
 
+  // Upload multiple images. The backend accepts one image per request,
+  // so each selected file is uploaded separately.
   const handleImageUpload = async (
     categoryId: string,
     event: ChangeEvent<HTMLInputElement>
   ) => {
-    const file = event.target.files?.[0];
+    const input = event.target;
+    const selectedFiles = Array.from(input.files ?? []);
 
-    if (!file) return;
+    if (selectedFiles.length === 0) return;
 
-    const allowedTypes = [
-      "image/jpeg",
-      "image/png",
-      "image/webp",
-      "image/avif",
-    ];
+    const currentItem = items.find(
+      (item) => item.categoryId === categoryId
+    );
 
-    if (!allowedTypes.includes(file.type)) {
-      toast.error("Only JPG, PNG, WebP, and AVIF images are allowed.");
-      event.target.value = "";
+    if (!currentItem) {
+      input.value = "";
       return;
     }
 
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error("Image size must not exceed 5 MB.");
-      event.target.value = "";
+    const remainingSlots =
+      MAX_IMAGES_PER_CATEGORY - currentItem.images.length;
+
+    if (remainingSlots <= 0) {
+      toast.error(
+        `You can upload a maximum of ${MAX_IMAGES_PER_CATEGORY} images per category.`
+      );
+      input.value = "";
+      return;
+    }
+
+    if (selectedFiles.length > remainingSlots) {
+      toast.error(
+        `You can add only ${remainingSlots} more image(s) to this category.`
+      );
+      input.value = "";
+      return;
+    }
+
+    const validFiles: File[] = [];
+
+    for (const file of selectedFiles) {
+      if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+        toast.error(
+          `${file.name}: Only JPG, PNG, WebP, and AVIF images are allowed.`
+        );
+        continue;
+      }
+
+      if (file.size > MAX_IMAGE_SIZE) {
+        toast.error(`${file.name}: Image size must not exceed 5 MB.`);
+        continue;
+      }
+
+      validFiles.push(file);
+    }
+
+    if (validFiles.length === 0) {
+      input.value = "";
       return;
     }
 
     updateItem(categoryId, "uploading", true);
 
+    let uploadedCount = 0;
+    let failedCount = 0;
+
     try {
-      const formData = new FormData();
-      formData.append("wasteImage", file);
+      for (const file of validFiles) {
+        const formData = new FormData();
+        formData.append("wasteImage", file);
 
-      const response = await authenticatedFetch(
-        "/api/uploads/waste-image",
-        {
-          method: "POST",
-          body: formData,
+        try {
+          const response = await authenticatedFetch(
+            "/api/uploads/waste-image",
+            {
+              method: "POST",
+              body: formData,
+            }
+          );
+
+          const result = await response.json();
+
+          if (response.status === 401) {
+            toast.error(
+              "Your session has expired. Please log in again."
+            );
+            router.replace("/login");
+            return;
+          }
+
+          if (
+            !response.ok ||
+            !result.success ||
+            !result.data?.imageUrl
+          ) {
+            throw new Error(
+              result.message || `Unable to upload ${file.name}.`
+            );
+          }
+
+          const uploadedImage: WasteImageForm = {
+            imageUrl: result.data.imageUrl,
+            imageName: file.name,
+          };
+
+          setItems((previous) =>
+            previous.map((item) =>
+              item.categoryId === categoryId
+                ? {
+                    ...item,
+                    images: [...item.images, uploadedImage],
+                  }
+                : item
+            )
+          );
+
+          uploadedCount += 1;
+        } catch (error) {
+          failedCount += 1;
+          console.error(`Image upload failed (${file.name}):`, error);
+
+          toast.error(
+            error instanceof Error
+              ? error.message
+              : `Unable to upload ${file.name}.`
+          );
         }
-      );
-
-      const result = await response.json();
-
-      if (response.status === 401) {
-        toast.error("Your session has expired. Please log in again.");
-        router.replace("/login");
-        return;
       }
 
-      if (!response.ok || !result.success || !result.data?.imageUrl) {
-        throw new Error(
-          result.message || "Unable to upload waste image."
+      if (uploadedCount > 0) {
+        toast.success(
+          `${uploadedCount} image${uploadedCount === 1 ? "" : "s"} uploaded successfully.`
         );
       }
 
-      updateItem(categoryId, "imageUrl", result.data.imageUrl);
-      updateItem(categoryId, "imageName", file.name);
-
-      toast.success("Waste image uploaded successfully.");
-    } catch (error) {
-      console.error("Waste image upload error:", error);
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : "Unable to upload waste image."
-      );
+      if (failedCount > 0) {
+        toast.error(
+          `${failedCount} image${failedCount === 1 ? "" : "s"} could not be uploaded.`
+        );
+      }
     } finally {
       updateItem(categoryId, "uploading", false);
-      event.target.value = "";
+      input.value = "";
     }
   };
 
-  const removeImage = (categoryId: string) => {
-    updateItem(categoryId, "imageUrl", "");
-    updateItem(categoryId, "imageName", "");
-    toast.success("Waste image removed.");
+  const removeImage = (categoryId: string, imageIndex: number) => {
+    setItems((previous) =>
+      previous.map((item) =>
+        item.categoryId === categoryId
+          ? {
+              ...item,
+              images: item.images.filter(
+                (_, index) => index !== imageIndex
+              ),
+            }
+          : item
+      )
+    );
+
+    toast.success("Image removed from your request.");
   };
 
   const validateStep = (currentStep: number): boolean => {
@@ -648,9 +739,7 @@ export default function RequestPickupPage() {
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    // Submission is allowed only on the final review step.
     if (step !== 5) return;
-
     if (submissionLock.current || submitting) return;
 
     for (let currentStep = 1; currentStep <= 4; currentStep += 1) {
@@ -660,17 +749,34 @@ export default function RequestPickupPage() {
       }
     }
 
+    if (items.some((item) => item.uploading)) {
+      toast.error("Please wait until all image uploads finish.");
+      setStep(2);
+      return;
+    }
+
     try {
       submissionLock.current = true;
       setSubmitting(true);
 
       const payload = {
-        items: items.map((item) => ({
-          categoryId: item.categoryId,
-          estimatedWeightKg: Number(item.estimatedWeightKg),
-          description: item.description.trim() || undefined,
-          imageUrl: item.imageUrl || undefined,
-        })),
+        items: items.map((item) => {
+          const imageUrls = item.images.map(
+            (image) => image.imageUrl
+          );
+
+          return {
+            categoryId: item.categoryId,
+            estimatedWeightKg: Number(item.estimatedWeightKg),
+            description: item.description.trim() || undefined,
+
+            // New multiple-image field.
+            imageUrls,
+
+            // Keep the first image in the legacy field for compatibility.
+            imageUrl: imageUrls[0] || undefined,
+          };
+        }),
         address: {
           street: pickupData.street.trim(),
           area: pickupData.area,
@@ -785,7 +891,7 @@ export default function RequestPickupPage() {
   return (
     <div className="min-h-screen bg-[#FAF9F4] text-[#1B1C19]">
       <div className="flex min-h-screen">
-        {/* Desktop sidebar - same as customer dashboard */}
+        {/* Desktop sidebar */}
         <aside className="sticky top-0 hidden h-screen w-[260px] shrink-0 flex-col border-r border-[#E8E6DC] bg-white px-5 py-7 lg:flex">
           <Link href="/" className="flex items-center gap-3 px-2">
             <Image
@@ -852,7 +958,7 @@ export default function RequestPickupPage() {
           </div>
         </aside>
 
-        {/* Mobile sidebar - same as customer dashboard */}
+        {/* Mobile sidebar */}
         <AnimatePresence>
           {mobileMenuOpen && (
             <>
@@ -933,7 +1039,7 @@ export default function RequestPickupPage() {
 
         {/* Main content */}
         <main className="min-w-0 flex-1">
-          {/* Header - same as customer dashboard */}
+          {/* Header */}
           <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8E6DC] bg-[#FAF9F4]/95 px-5 backdrop-blur-md md:px-8">
             <div className="flex items-center gap-3">
               <button
@@ -957,7 +1063,6 @@ export default function RequestPickupPage() {
             </div>
 
             <div className="flex items-center gap-2 sm:gap-4">
-              {/* Shared notification center */}
               <NotificationCenter
                 onOpenChange={(open) => {
                   if (open) {
@@ -966,7 +1071,6 @@ export default function RequestPickupPage() {
                 }}
               />
 
-              {/* Profile dropdown */}
               <div className="relative">
                 <button
                   type="button"
@@ -1047,7 +1151,6 @@ export default function RequestPickupPage() {
 
           {/* Pickup form content */}
           <div className="mx-auto max-w-[1100px] space-y-7 px-5 py-8 md:px-8 md:py-10">
-            {/* Page introduction */}
             <div>
               <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.18em] text-[#7D856F]">
                 <Leaf size={14} />
@@ -1196,7 +1299,6 @@ export default function RequestPickupPage() {
                         />
                       </button>
 
-                      {/* Compact category dropdown */}
                       {categoryDropdownOpen && (
                         <div
                           role="listbox"
@@ -1290,7 +1392,7 @@ export default function RequestPickupPage() {
 
                   <p className="mt-5 text-xs leading-6 text-[#85897D]">
                     You can select multiple categories. You will provide
-                    the estimated weight and optional image separately
+                    the estimated weight and optional images separately
                     for each category in the next step.
                   </p>
                 </section>
@@ -1423,50 +1525,80 @@ export default function RequestPickupPage() {
                               />
                             </div>
 
+                            {/* Multiple image upload */}
                             <div className="sm:col-span-2">
-                              <label className={labelClass}>
-                                Waste Image (Optional)
-                              </label>
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <label className={labelClass}>
+                                  Waste Images (Optional)
+                                </label>
 
-                              {item.imageUrl ? (
-                                <div className="mt-2 flex flex-col gap-3 rounded-xl border border-[#DCE2D5] bg-[#F3F5EF] p-4 sm:flex-row sm:items-center sm:justify-between">
-                                  <div className="flex min-w-0 items-center gap-3">
-                                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white text-[#284615]">
-                                      <CheckCircle2 size={20} />
+                                <span className="text-xs font-medium text-[#68745D]">
+                                  {item.images.length}/{MAX_IMAGES_PER_CATEGORY} images
+                                </span>
+                              </div>
+
+                              {item.images.length > 0 && (
+                                <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+                                  {item.images.map((image, index) => (
+                                    <div
+                                      key={`${image.imageUrl}-${index}`}
+                                      className="group relative overflow-hidden rounded-xl border border-[#DCE2D5] bg-white"
+                                    >
+                                      <div className="relative aspect-square">
+                                        <img
+                                          src={image.imageUrl}
+                                          alt={image.imageName}
+                                          className="h-full w-full object-cover"
+                                        />
+
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            removeImage(category._id, index)
+                                          }
+                                          aria-label={`Remove ${image.imageName}`}
+                                          title="Remove image"
+                                          className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-white/95 text-[#9A4B35] shadow-sm transition hover:bg-[#FBF0EC]"
+                                        >
+                                          <X size={16} />
+                                        </button>
+
+                                        <div className="absolute bottom-2 left-2 rounded-md bg-[#284615]/90 px-2 py-1 text-[10px] font-semibold text-white">
+                                          Image {index + 1}
+                                        </div>
+                                      </div>
+
+                                      <div className="border-t border-[#E8E6DC] px-2.5 py-2">
+                                        <p className="truncate text-[11px] font-medium text-[#556349]">
+                                          {image.imageName}
+                                        </p>
+                                      </div>
                                     </div>
-
-                                    <div className="min-w-0">
-                                      <p className="truncate text-sm font-semibold text-[#283323]">
-                                        {item.imageName ||
-                                          "Waste image uploaded"}
-                                      </p>
-
-                                      <p className="mt-1 text-xs text-[#68745D]">
-                                        Image uploaded successfully
-                                      </p>
-                                    </div>
-                                  </div>
-
-                                  <button
-                                    type="button"
-                                    onClick={() => removeImage(category._id)}
-                                    className="inline-flex items-center justify-center gap-2 rounded-lg border border-[#D8DACE] bg-white px-3 py-2 text-xs font-semibold text-[#68745D] hover:text-[#B45309]"
-                                  >
-                                    <X size={14} />
-                                    Remove image
-                                  </button>
+                                  ))}
                                 </div>
-                              ) : (
-                                <label className="mt-2 flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-[#C8D0BE] bg-[#F8F9F5] px-4 py-6 text-center transition hover:border-[#829174] hover:bg-[#F1F4EC]">
+                              )}
+
+                              {item.images.length < MAX_IMAGES_PER_CATEGORY && (
+                                <label
+                                  className={`mt-3 flex flex-col items-center justify-center rounded-xl border border-dashed border-[#C8D0BE] bg-[#F8F9F5] px-4 py-6 text-center transition hover:border-[#829174] hover:bg-[#F1F4EC] ${
+                                    item.uploading
+                                      ? "cursor-not-allowed opacity-70"
+                                      : "cursor-pointer"
+                                  }`}
+                                >
                                   {item.uploading ? (
                                     <>
                                       <Loader2
-                                        size={24}
+                                        size={25}
                                         className="animate-spin text-[#556D3B]"
                                       />
 
                                       <span className="mt-2 text-xs font-semibold text-[#556349]">
-                                        Uploading image...
+                                        Uploading images...
+                                      </span>
+
+                                      <span className="mt-1 text-[11px] text-[#85897D]">
+                                        Please wait until uploads finish.
                                       </span>
                                     </>
                                   ) : (
@@ -1477,11 +1609,15 @@ export default function RequestPickupPage() {
                                       />
 
                                       <span className="mt-2 text-xs font-semibold text-[#556349]">
-                                        Choose image from your device
+                                        Choose multiple images
                                       </span>
 
                                       <span className="mt-1 text-[11px] text-[#85897D]">
-                                        JPG, PNG, WebP or AVIF · Maximum 5 MB
+                                        JPG, PNG, WebP or AVIF · Maximum 5 MB each
+                                      </span>
+
+                                      <span className="mt-1 text-[11px] text-[#85897D]">
+                                        You can add {MAX_IMAGES_PER_CATEGORY - item.images.length} more image(s)
                                       </span>
                                     </>
                                   )}
@@ -1489,6 +1625,7 @@ export default function RequestPickupPage() {
                                   <input
                                     type="file"
                                     accept="image/jpeg,image/png,image/webp,image/avif"
+                                    multiple
                                     disabled={item.uploading}
                                     onChange={(event) =>
                                       void handleImageUpload(
@@ -1500,6 +1637,13 @@ export default function RequestPickupPage() {
                                   />
                                 </label>
                               )}
+
+                              <p className="mt-2 text-[11px] leading-5 text-[#85897D]">
+                                Upload clear photos of the waste to help
+                                our collection team understand what needs
+                                to be collected. You can select multiple
+                                images at once.
+                              </p>
                             </div>
                           </div>
                         </div>
@@ -1536,7 +1680,7 @@ export default function RequestPickupPage() {
                 <section className="rounded-2xl border border-[#E8E6DC] bg-white p-5 shadow-sm sm:p-7">
                   <div className="flex items-center gap-3">
                     <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E9EDE2] text-[#284615]">
-                      <MapPinIcon />
+                      <Truck size={19} />
                     </div>
 
                     <div>
@@ -1842,11 +1986,29 @@ export default function RequestPickupPage() {
                               </p>
                             )}
 
-                            {item.imageUrl && (
-                              <p className="mt-2 flex items-center gap-2 text-xs font-medium text-[#556D3B]">
-                                <CheckCircle2 size={14} />
-                                Waste image attached
-                              </p>
+                            {item.images.length > 0 && (
+                              <div className="mt-4">
+                                <p className="mb-2 flex items-center gap-2 text-xs font-semibold text-[#556D3B]">
+                                  <CheckCircle2 size={14} />
+                                  {item.images.length} image
+                                  {item.images.length === 1 ? "" : "s"} attached
+                                </p>
+
+                                <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                                  {item.images.map((image, index) => (
+                                    <div
+                                      key={`${image.imageUrl}-${index}`}
+                                      className="overflow-hidden rounded-lg border border-[#DCE2D5]"
+                                    >
+                                      <img
+                                        src={image.imageUrl}
+                                        alt={image.imageName}
+                                        className="aspect-square w-full object-cover"
+                                      />
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
                             )}
                           </div>
                         );
@@ -2027,7 +2189,7 @@ export default function RequestPickupPage() {
               </div>
             </form>
 
-            {/* Exact same customer dashboard footer */}
+            {/* Footer */}
             <footer className="grid grid-cols-1 items-center gap-3 border-t border-[#E8E6DC] pb-3 pt-5 text-center text-[11px] font-normal text-[#929589] sm:grid-cols-3">
               <div className="hidden sm:block" />
 
@@ -2103,8 +2265,4 @@ export default function RequestPickupPage() {
       )}
     </div>
   );
-}
-
-function MapPinIcon() {
-  return <Truck size={19} />;
 }

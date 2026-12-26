@@ -1,5 +1,6 @@
 
 import { getDB } from "../config/db.js";
+import type { PaymentRecord } from "../types/payment.types.js";
 
 const REQUEST_STATUSES = [
   "REQUESTED",
@@ -18,15 +19,30 @@ export interface DashboardChartItem {
   value: number;
 }
 
+interface MonthlyResult {
+  _id: string;
+  total: number;
+}
+
+interface WeightResult {
+  recyclable: number;
+  nonRecyclable: number;
+}
+
+const roundToTwo = (value: number): number =>
+  Number(value.toFixed(2));
+
 export const getAdminDashboardStats = async () => {
   const db = getDB();
 
   const usersCollection = db.collection("user");
   const requestsCollection = db.collection("wasteRequests");
+  const paymentsCollection =
+    db.collection<PaymentRecord>("payments");
 
-  // Calculate the six monthly request periods, including the current month.
   const now = new Date();
 
+  // Six calendar months, including the current month.
   const firstMonth = new Date(
     Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5, 1)
   );
@@ -42,6 +58,9 @@ export const getAdminDashboardStats = async () => {
     monthlyRequestResult,
     categoryResult,
     statusResult,
+    totalRevenueResult,
+    monthlyRevenueResult,
+    recyclingResult,
   ] = await Promise.all([
     usersCollection.countDocuments({ role: "customer" }),
 
@@ -61,9 +80,9 @@ export const getAdminDashboardStats = async () => {
       status: "COMPLETED",
     }),
 
-    // Only count actual weights recorded after collection.
+    // Total actual waste collected.
     requestsCollection
-      .aggregate([
+      .aggregate<{ total: number }>([
         {
           $match: {
             status: {
@@ -90,9 +109,9 @@ export const getAdminDashboardStats = async () => {
       ])
       .toArray(),
 
-    // Requests created during the last six calendar months.
+    // Monthly pickup requests.
     requestsCollection
-      .aggregate([
+      .aggregate<MonthlyResult>([
         {
           $match: {
             createdAt: {
@@ -123,9 +142,9 @@ export const getAdminDashboardStats = async () => {
       ])
       .toArray(),
 
-    // Distribution of requests by waste category.
+    // Waste category distribution.
     requestsCollection
-      .aggregate([
+      .aggregate<{ _id: string; total: number }>([
         {
           $group: {
             _id: "$categoryName",
@@ -144,7 +163,7 @@ export const getAdminDashboardStats = async () => {
 
     // Request status distribution.
     requestsCollection
-      .aggregate([
+      .aggregate<{ _id: string; total: number }>([
         {
           $group: {
             _id: "$status",
@@ -155,9 +174,124 @@ export const getAdminDashboardStats = async () => {
         },
       ])
       .toArray(),
+
+    // Total revenue from successful Stripe payments.
+    paymentsCollection
+      .aggregate<{ total: number }>([
+        {
+          $match: {
+            status: "PAID",
+          },
+        },
+        {
+          $group: {
+            _id: null,
+            total: {
+              $sum: "$amount",
+            },
+          },
+        },
+      ])
+      .toArray(),
+
+    // Monthly revenue from successful payments.
+    // Use paidAt, with updatedAt as a fallback.
+    paymentsCollection
+      .aggregate<MonthlyResult>([
+        {
+          $match: {
+            status: "PAID",
+          },
+        },
+        {
+          $addFields: {
+            revenueDate: {
+              $ifNull: ["$paidAt", "$updatedAt"],
+            },
+          },
+        },
+        {
+          $match: {
+            revenueDate: {
+              $type: "date",
+              $gte: firstMonth,
+              $lte: now,
+            },
+          },
+        },
+        {
+          $group: {
+            _id: {
+              $dateToString: {
+                format: "%Y-%m",
+                date: "$revenueDate",
+                timezone: "UTC",
+              },
+            },
+            total: {
+              $sum: "$amount",
+            },
+          },
+        },
+        {
+          $sort: {
+            _id: 1,
+          },
+        },
+      ])
+      .toArray(),
+
+    // Recycling weights recorded by operators.
+    // Recycling is completed when a request reaches COMPLETED.
+    requestsCollection
+      .aggregate<WeightResult>([
+        {
+          $match: {
+            status: "COMPLETED",
+            items: {
+              $exists: true,
+              $ne: [],
+            },
+          },
+        },
+        {
+          $unwind: "$items",
+        },
+        {
+          $group: {
+            _id: null,
+            recyclable: {
+              $sum: {
+                $cond: [
+                  {
+                    $isNumber: "$items.recyclableWeightKg",
+                  },
+                  "$items.recyclableWeightKg",
+                  0,
+                ],
+              },
+            },
+            nonRecyclable: {
+              $sum: {
+                $cond: [
+                  {
+                    $isNumber: "$items.nonRecyclableWeightKg",
+                  },
+                  "$items.nonRecyclableWeightKg",
+                  0,
+                ],
+              },
+            },
+          },
+        },
+      ])
+      .toArray(),
   ]);
 
-  // Fill missing months with zero so the chart always has six periods.
+  // ---------------------------------------------------------------------------
+  // Monthly requests
+  // ---------------------------------------------------------------------------
+
   const monthlyRequestMap = new Map<string, number>();
 
   for (const item of monthlyRequestResult) {
@@ -186,16 +320,60 @@ export const getAdminDashboardStats = async () => {
     });
   }
 
+  // ---------------------------------------------------------------------------
+  // Monthly revenue
+  // ---------------------------------------------------------------------------
+
+  const monthlyRevenueMap = new Map<string, number>();
+
+  for (const item of monthlyRevenueResult) {
+    monthlyRevenueMap.set(
+      item._id,
+      roundToTwo(item.total)
+    );
+  }
+
+  const monthlyRevenue: DashboardChartItem[] = [];
+
+  for (let i = 0; i < 6; i++) {
+    const month = new Date(
+      Date.UTC(
+        firstMonth.getUTCFullYear(),
+        firstMonth.getUTCMonth() + i,
+        1
+      )
+    );
+
+    const key = [
+      month.getUTCFullYear(),
+      String(month.getUTCMonth() + 1).padStart(2, "0"),
+    ].join("-");
+
+    monthlyRevenue.push({
+      label: key,
+      value: monthlyRevenueMap.get(key) ?? 0,
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Category distribution
+  // ---------------------------------------------------------------------------
+
   const categoryDistribution: DashboardChartItem[] =
     categoryResult
       .filter(
         (item) =>
-          typeof item._id === "string" && item._id.trim()
+          typeof item._id === "string" &&
+          item._id.trim().length > 0
       )
       .map((item) => ({
         label: item._id,
         value: item.total,
       }));
+
+  // ---------------------------------------------------------------------------
+  // Request status distribution
+  // ---------------------------------------------------------------------------
 
   const statusMap = new Map<string, number>();
 
@@ -211,9 +389,44 @@ export const getAdminDashboardStats = async () => {
       value: statusMap.get(status) ?? 0,
     }));
 
-  const totalWasteCollected = Number(
-    (collectedWeightResult[0]?.total ?? 0).toFixed(2)
+  // ---------------------------------------------------------------------------
+  // Waste collection totals
+  // ---------------------------------------------------------------------------
+
+  const totalWasteCollected = roundToTwo(
+    collectedWeightResult[0]?.total ?? 0
   );
+
+  // ---------------------------------------------------------------------------
+  // Revenue totals
+  // ---------------------------------------------------------------------------
+
+  const totalRevenue = roundToTwo(
+    totalRevenueResult[0]?.total ?? 0
+  );
+
+  // ---------------------------------------------------------------------------
+  // Recycling totals
+  // ---------------------------------------------------------------------------
+
+  const totalRecycledWaste = roundToTwo(
+    recyclingResult[0]?.recyclable ?? 0
+  );
+
+  const totalNonRecycledWaste = roundToTwo(
+    recyclingResult[0]?.nonRecyclable ?? 0
+  );
+
+  const recycledVsNonRecycled: DashboardChartItem[] = [
+    {
+      label: "Recyclable",
+      value: totalRecycledWaste,
+    },
+    {
+      label: "Non-Recyclable",
+      value: totalNonRecycledWaste,
+    },
+  ];
 
   return {
     summary: {
@@ -224,10 +437,8 @@ export const getAdminDashboardStats = async () => {
       scheduledPickups,
       completedRequests,
       totalWasteCollected,
-
-      // These values remain null until their source records exist.
-      totalRecycledWaste: null,
-      totalRevenue: null,
+      totalRecycledWaste,
+      totalRevenue,
     },
 
     availability: {
@@ -238,8 +449,8 @@ export const getAdminDashboardStats = async () => {
       scheduledPickups: true,
       completedRequests: true,
       totalWasteCollected: true,
-      totalRecycledWaste: false,
-      totalRevenue: false,
+      totalRecycledWaste: true,
+      totalRevenue: true,
     },
 
     charts: {
@@ -249,10 +460,8 @@ export const getAdminDashboardStats = async () => {
       },
 
       monthlyRevenue: {
-        available: false,
-        data: [],
-        message:
-          "Revenue statistics will be available after the payment module is implemented.",
+        available: true,
+        data: monthlyRevenue,
       },
 
       categoryDistribution: {
@@ -261,10 +470,8 @@ export const getAdminDashboardStats = async () => {
       },
 
       recycledVsNonRecycled: {
-        available: false,
-        data: [],
-        message:
-          "Recycling statistics will be available after collection recycling records are implemented.",
+        available: true,
+        data: recycledVsNonRecycled,
       },
 
       requestStatusDistribution: {

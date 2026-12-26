@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -29,6 +28,8 @@ import {
   Weight,
   X,
   AlertCircle,
+  Trash2,
+  Upload,
 } from "lucide-react";
 import toast from "react-hot-toast";
 
@@ -89,29 +90,25 @@ interface AssignedRequest {
   customer?: RequestCustomer | null;
   operatorId?: string;
   items?: RequestItem[];
-
   categoryId?: string;
   categoryName?: string;
   estimatedWeightKg?: number;
   actualWeightKg?: number;
   estimatedFee?: number;
   finalFee?: number;
-
   address?: RequestAddress;
   preferredDate?: string | Date;
   preferredTimeSlot?: string;
   scheduledDate?: string | Date;
   scheduledTimeSlot?: string;
   collectionDate?: string | Date;
-
   status: string;
   paymentStatus?: string;
-
   description?: string;
   imageUrl?: string;
   collectionNotes?: string;
   collectionProofImageUrl?: string;
-
+  collectionProofImageUrls?: string[];
   createdAt?: string | Date;
   updatedAt?: string | Date;
 }
@@ -127,12 +124,22 @@ interface WeightEntry {
   actualWeightKg: string;
 }
 
+interface SelectedProofImage {
+  file: File;
+  previewUrl: string;
+}
+
+const MAX_PROOF_IMAGES = 10;
+const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
+const ALLOWED_IMAGE_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/avif",
+];
+
 const navigationItems = [
-  {
-    label: "Overview",
-    href: "/operator/dashboard",
-    icon: Activity,
-  },
+  { label: "Overview", href: "/operator/dashboard", icon: Activity },
   {
     label: "My Assigned Requests",
     href: "/operator/requests",
@@ -144,11 +151,7 @@ const navigationItems = [
     href: "/operator/recycling",
     icon: Recycle,
   },
-  {
-    label: "My Profile",
-    href: "/operator/profile",
-    icon: UserRound,
-  },
+  { label: "My Profile", href: "/operator/profile", icon: UserRound },
 ];
 
 function getInitials(name: string) {
@@ -162,9 +165,7 @@ function getInitials(name: string) {
 
 function formatDate(value?: string | Date | null) {
   if (!value) return "Not available";
-
   const date = new Date(value);
-
   if (Number.isNaN(date.getTime())) return "Not available";
 
   return date.toLocaleDateString("en-US", {
@@ -176,9 +177,7 @@ function formatDate(value?: string | Date | null) {
 
 function formatDateTime(value?: string | Date | null) {
   if (!value) return "Not available";
-
   const date = new Date(value);
-
   if (Number.isNaN(date.getTime())) return "Not available";
 
   return date.toLocaleString("en-US", {
@@ -248,9 +247,7 @@ function getAddress(address?: RequestAddress) {
 
 function getLocalDateValue(value?: string | Date) {
   if (!value) return "";
-
   const date = new Date(value);
-
   if (Number.isNaN(date.getTime())) return "";
 
   const year = date.getFullYear();
@@ -287,7 +284,6 @@ export default function OperatorRequestDetailsPage() {
 
   const [profile, setProfile] = useState<OperatorProfile | null>(null);
   const [request, setRequest] = useState<AssignedRequest | null>(null);
-
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -300,10 +296,22 @@ export default function OperatorRequestDetailsPage() {
   const [weightEntries, setWeightEntries] = useState<WeightEntry[]>([]);
   const [legacyActualWeight, setLegacyActualWeight] = useState("");
   const [collectionNotes, setCollectionNotes] = useState("");
-  const [proofImageUrl, setProofImageUrl] = useState("");
+
+  const [selectedProofImages, setSelectedProofImages] = useState<
+    SelectedProofImage[]
+  >([]);
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+
+  // Clean up temporary image previews when the selection changes or the page unmounts.
+  useEffect(() => {
+    return () => {
+      selectedProofImages.forEach((image) => {
+        URL.revokeObjectURL(image.previewUrl);
+      });
+    };
+  }, [selectedProofImages]);
 
   const loadRequest = useCallback(async () => {
     try {
@@ -391,7 +399,6 @@ export default function OperatorRequestDetailsPage() {
       );
 
       setCollectionNotes(result.data.collectionNotes || "");
-      setProofImageUrl(result.data.collectionProofImageUrl || "");
 
       if (result.data.items?.length) {
         setWeightEntries(
@@ -412,7 +419,6 @@ export default function OperatorRequestDetailsPage() {
       }
     } catch (err) {
       console.error("Operator request details error:", err);
-
       setError(
         err instanceof Error
           ? err.message
@@ -482,6 +488,54 @@ export default function OperatorRequestDetailsPage() {
     );
   };
 
+  const handleProofImageSelection = (
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const files = Array.from(event.target.files || []);
+
+    // Allow selecting the same file again after removing it.
+    event.target.value = "";
+
+    if (!files.length) return;
+
+    const remainingSlots = MAX_PROOF_IMAGES - selectedProofImages.length;
+
+    if (files.length > remainingSlots) {
+      toast.error(
+        `You can upload a maximum of ${MAX_PROOF_IMAGES} proof images.`
+      );
+      return;
+    }
+
+    for (const file of files) {
+      if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+        toast.error(
+          `${file.name}: only JPG, PNG, WebP, and AVIF images are allowed.`
+        );
+        return;
+      }
+
+      if (file.size > MAX_IMAGE_SIZE) {
+        toast.error(`${file.name}: each image must be 5 MB or smaller.`);
+        return;
+      }
+    }
+
+    const newImages = files.map((file) => ({
+      file,
+      previewUrl: URL.createObjectURL(file),
+    }));
+
+    setSelectedProofImages((current) => [...current, ...newImages]);
+    toast.success(`${files.length} image${files.length > 1 ? "s" : ""} selected.`);
+  };
+
+  const removeProofImage = (indexToRemove: number) => {
+    setSelectedProofImages((current) =>
+      current.filter((_, index) => index !== indexToRemove)
+    );
+  };
+
   const handleSchedule = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
@@ -507,9 +561,7 @@ export default function OperatorRequestDetailsPage() {
         `/api/operators/requests/${requestId}/schedule`,
         {
           method: "PATCH",
-          headers: {
-            "Content-Type": "application/json",
-          },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             scheduledDate,
             scheduledTimeSlot: scheduledTimeSlot.trim(),
@@ -529,7 +581,6 @@ export default function OperatorRequestDetailsPage() {
       await loadRequest();
     } catch (err) {
       console.error("Schedule request error:", err);
-
       toast.error(
         err instanceof Error
           ? err.message
@@ -544,13 +595,13 @@ export default function OperatorRequestDetailsPage() {
     event: React.FormEvent<HTMLFormElement>
   ) => {
     event.preventDefault();
-
     if (!request) return;
 
     let payload: {
       items?: { categoryId: string; actualWeightKg: number }[];
       actualWeightKg?: number;
       collectionNotes?: string;
+      collectionProofImageUrls?: string[];
       collectionProofImageUrl?: string;
     };
 
@@ -596,27 +647,66 @@ export default function OperatorRequestDetailsPage() {
         return;
       }
 
-      payload = {
-        actualWeightKg: weight,
-      };
+      payload = { actualWeightKg: weight };
     }
 
     payload.collectionNotes = collectionNotes.trim();
 
-    if (proofImageUrl.trim()) {
-      payload.collectionProofImageUrl = proofImageUrl.trim();
-    }
-
     try {
       setSubmittingCollection(true);
+
+      const uploadedImageUrls: string[] = [];
+
+      // Upload each selected image using the existing single-file upload endpoint.
+      // The endpoint accepts one "wasteImage" file per request.
+      for (let index = 0; index < selectedProofImages.length; index += 1) {
+        const selectedImage = selectedProofImages[index];
+        const formData = new FormData();
+
+        formData.append("wasteImage", selectedImage.file);
+
+        toast.loading(
+          `Uploading proof image ${index + 1} of ${selectedProofImages.length}...`,
+          { id: "proof-image-upload" }
+        );
+
+        const uploadResponse = await authenticatedFetch(
+          "/api/uploads/waste-image",
+          {
+            method: "POST",
+            body: formData,
+          }
+        );
+
+        const uploadResult = await uploadResponse.json();
+
+        if (
+          !uploadResponse.ok ||
+          !uploadResult.success ||
+          !uploadResult.data?.imageUrl
+        ) {
+          throw new Error(
+            uploadResult.message ||
+              `Unable to upload proof image ${index + 1}.`
+          );
+        }
+
+        uploadedImageUrls.push(uploadResult.data.imageUrl);
+      }
+
+      toast.dismiss("proof-image-upload");
+
+      if (uploadedImageUrls.length > 0) {
+        payload.collectionProofImageUrls = uploadedImageUrls;
+        // Keep the first image in the legacy field for compatibility.
+        payload.collectionProofImageUrl = uploadedImageUrls[0];
+      }
 
       const response = await authenticatedFetch(
         `/api/operators/requests/${requestId}/collect`,
         {
           method: "PATCH",
-          headers: {
-            "Content-Type": "application/json",
-          },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         }
       );
@@ -630,8 +720,11 @@ export default function OperatorRequestDetailsPage() {
       }
 
       toast.success("Collection recorded successfully.");
+
+      setSelectedProofImages([]);
       await loadRequest();
     } catch (err) {
+      toast.dismiss("proof-image-upload");
       console.error("Record collection error:", err);
 
       toast.error(
@@ -655,13 +748,10 @@ export default function OperatorRequestDetailsPage() {
           <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-[#F5F4EF] text-[#284615]">
             <AlertCircle size={28} />
           </div>
-
           <h1 className="mt-6 text-2xl font-bold text-[#1B1C19]">
             Request unavailable
           </h1>
-
           <p className="mt-3 text-sm leading-6 text-[#74796D]">{error}</p>
-
           <div className="mt-7 flex flex-wrap justify-center gap-3">
             <button
               type="button"
@@ -670,7 +760,6 @@ export default function OperatorRequestDetailsPage() {
             >
               Try again
             </button>
-
             <Link
               href="/operator/requests"
               className="rounded-xl border border-[#DCE2D5] px-6 py-3 text-sm font-semibold text-[#45652E] transition hover:bg-[#F0F2EB]"
@@ -683,9 +772,7 @@ export default function OperatorRequestDetailsPage() {
     );
   }
 
-  if (!profile) {
-    return <DetailSkeleton />;
-  }
+  if (!profile) return <DetailSkeleton />;
 
   return (
     <div className="min-h-screen bg-[#FAF9F4] text-[#1B1C19]">
@@ -701,7 +788,6 @@ export default function OperatorRequestDetailsPage() {
               priority
               className="h-11 w-11 object-contain"
             />
-
             <span className="text-xl font-extrabold tracking-tight text-[#284615]">
               EcoCycle
             </span>
@@ -711,11 +797,9 @@ export default function OperatorRequestDetailsPage() {
             <p className="mb-4 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-[#929589]">
               Operator Workspace
             </p>
-
             <nav className="space-y-1.5">
               {navigationItems.map((item) => {
                 const Icon = item.icon;
-
                 return (
                   <Link
                     key={item.label}
@@ -728,7 +812,6 @@ export default function OperatorRequestDetailsPage() {
                   >
                     <Icon size={18} />
                     {item.label}
-
                     {item.active && (
                       <span className="ml-auto h-1.5 w-1.5 rounded-full bg-white" />
                     )}
@@ -742,11 +825,9 @@ export default function OperatorRequestDetailsPage() {
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#E6EBDD] text-[#284615]">
               <Leaf size={19} />
             </div>
-
             <p className="mt-3 text-sm font-bold text-[#284615]">
               Every pickup makes a difference.
             </p>
-
             <p className="mt-1 text-xs leading-5 text-[#74796D]">
               Collect responsibly and help build cleaner communities.
             </p>
@@ -766,7 +847,6 @@ export default function OperatorRequestDetailsPage() {
                 onClick={() => setMobileMenuOpen(false)}
                 className="fixed inset-0 z-40 bg-black/40 lg:hidden"
               />
-
               <motion.aside
                 initial={{ x: -280 }}
                 animate={{ x: 0 }}
@@ -787,12 +867,10 @@ export default function OperatorRequestDetailsPage() {
                       height={44}
                       className="h-11 w-11 object-contain"
                     />
-
                     <span className="text-xl font-extrabold text-[#284615]">
                       EcoCycle
                     </span>
                   </Link>
-
                   <button
                     type="button"
                     onClick={() => setMobileMenuOpen(false)}
@@ -806,11 +884,9 @@ export default function OperatorRequestDetailsPage() {
                 <p className="mb-4 mt-10 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-[#929589]">
                   Operator Workspace
                 </p>
-
                 <nav className="space-y-1.5">
                   {navigationItems.map((item) => {
                     const Icon = item.icon;
-
                     return (
                       <Link
                         key={item.label}
@@ -846,12 +922,10 @@ export default function OperatorRequestDetailsPage() {
               >
                 <Menu size={22} />
               </button>
-
               <div>
                 <p className="text-lg font-bold text-[#1B1C19]">
                   Request Details
                 </p>
-
                 <p className="hidden text-xs text-[#74796D] sm:block">
                   Review and manage your assigned collection
                 </p>
@@ -859,16 +933,12 @@ export default function OperatorRequestDetailsPage() {
             </div>
 
             <div className="flex items-center gap-2 sm:gap-4">
-              {/* Shared Notifications */}
               <NotificationCenter
                 onOpenChange={(open) => {
-                  if (open) {
-                    setProfileMenuOpen(false);
-                  }
+                  if (open) setProfileMenuOpen(false);
                 }}
               />
 
-              {/* Profile dropdown */}
               <div className="relative">
                 <button
                   type="button"
@@ -888,17 +958,14 @@ export default function OperatorRequestDetailsPage() {
                       getInitials(profile.name)
                     )}
                   </div>
-
                   <div className="hidden text-left sm:block">
                     <p className="max-w-[130px] truncate text-xs font-bold text-[#1B1C19]">
                       {profile.name}
                     </p>
-
                     <p className="text-[10px] capitalize text-[#74796D]">
                       Operator
                     </p>
                   </div>
-
                   <ChevronDown
                     size={15}
                     className="hidden text-[#74796D] sm:block"
@@ -917,12 +984,10 @@ export default function OperatorRequestDetailsPage() {
                         <p className="truncate text-sm font-bold text-[#1B1C19]">
                           {profile.name}
                         </p>
-
                         <p className="truncate text-xs text-[#74796D]">
                           {profile.email}
                         </p>
                       </div>
-
                       <Link
                         href="/operator/profile"
                         onClick={() => setProfileMenuOpen(false)}
@@ -931,7 +996,6 @@ export default function OperatorRequestDetailsPage() {
                         <UserRound size={16} />
                         My Profile
                       </Link>
-
                       <button
                         type="button"
                         onClick={handleLogout}
@@ -961,7 +1025,6 @@ export default function OperatorRequestDetailsPage() {
             {error && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-100 bg-red-50 p-4">
                 <p className="text-sm text-red-700">{error}</p>
-
                 <button
                   type="button"
                   onClick={() => void loadRequest()}
@@ -979,38 +1042,30 @@ export default function OperatorRequestDetailsPage() {
                 {/* Request introduction */}
                 <section className="relative isolate overflow-hidden rounded-[24px] bg-[#284615] px-6 py-7 text-white shadow-sm sm:px-8 lg:px-10">
                   <div className="pointer-events-none absolute -right-12 -top-24 -z-10 h-72 w-72 rounded-full border-[38px] border-white/[0.06]" />
-
                   <div className="relative flex flex-col justify-between gap-5 md:flex-row md:items-center">
                     <div className="max-w-2xl">
                       <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[11px] font-semibold tracking-wide text-[#E4EBD9]">
                         <PackageCheck size={13} />
                         COLLECTION REQUEST
                       </div>
-
                       <h1 className="break-all text-2xl font-extrabold tracking-tight sm:text-3xl">
                         {request.requestNumber || "Request Details"}
                       </h1>
-
                       <p className="mt-3 text-sm leading-6 text-white/75">
                         Review the pickup information and update the progress
                         of this assigned collection.
                       </p>
-
                       <div className="mt-5 flex flex-wrap items-center gap-3">
                         <span
-                          className={`inline-flex rounded-full border px-3 py-1.5 text-[10px] font-bold ${getStatusStyle(
-                            request.status
-                          )}`}
+                          className={`inline-flex rounded-full border px-3 py-1.5 text-[10px] font-bold ${getStatusStyle(request.status)}`}
                         >
                           {formatStatus(request.status)}
                         </span>
-
                         <span className="text-xs text-white/70">
                           Submitted {formatDate(request.createdAt)}
                         </span>
                       </div>
                     </div>
-
                     <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-white/10 text-[#E4EBD9]">
                       <Truck size={30} />
                     </div>
@@ -1045,7 +1100,6 @@ export default function OperatorRequestDetailsPage() {
                     },
                   ].map((item) => {
                     const Icon = item.icon;
-
                     return (
                       <div
                         key={item.label}
@@ -1056,11 +1110,9 @@ export default function OperatorRequestDetailsPage() {
                             <Icon size={19} />
                           </div>
                         </div>
-
                         <p className="mt-4 text-xs font-semibold text-[#74796D]">
                           {item.label}
                         </p>
-
                         <p className="mt-1 text-xl font-extrabold text-[#284615]">
                           {item.value}
                         </p>
@@ -1076,18 +1128,15 @@ export default function OperatorRequestDetailsPage() {
                       <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F0F2EB] text-[#284615]">
                         <UserRound size={19} />
                       </div>
-
                       <div>
                         <h2 className="font-bold text-[#1B1C19]">
                           Customer information
                         </h2>
-
                         <p className="text-xs text-[#929589]">
                           Contact details for this pickup
                         </p>
                       </div>
                     </div>
-
                     <div className="flex items-center gap-3 rounded-xl bg-[#FAF9F4] p-4">
                       <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E6EBDD] text-sm font-bold text-[#284615]">
                         {request.customer?.image ? (
@@ -1100,18 +1149,15 @@ export default function OperatorRequestDetailsPage() {
                           getInitials(request.customer?.name || "Customer")
                         )}
                       </div>
-
                       <div className="min-w-0">
                         <p className="truncate text-sm font-bold text-[#35412E]">
                           {request.customer?.name || "Customer"}
                         </p>
-
                         <p className="truncate text-xs text-[#929589]">
                           {request.customer?.email || "Email unavailable"}
                         </p>
                       </div>
                     </div>
-
                     <div className="mt-4 space-y-3">
                       <div className="flex items-center gap-3 text-sm text-[#62685A]">
                         <Mail size={16} className="shrink-0 text-[#78945F]" />
@@ -1119,7 +1165,6 @@ export default function OperatorRequestDetailsPage() {
                           {request.customer?.email || "Email unavailable"}
                         </span>
                       </div>
-
                       <div className="flex items-center gap-3 text-sm text-[#62685A]">
                         <Phone size={16} className="shrink-0 text-[#78945F]" />
                         <span>
@@ -1134,70 +1179,56 @@ export default function OperatorRequestDetailsPage() {
                       <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F0F2EB] text-[#284615]">
                         <MapPin size={19} />
                       </div>
-
                       <div>
                         <h2 className="font-bold text-[#1B1C19]">
                           Pickup information
                         </h2>
-
                         <p className="text-xs text-[#929589]">
                           Customer address and preferred collection time
                         </p>
                       </div>
                     </div>
-
                     <div className="rounded-xl bg-[#FAF9F4] p-4">
                       <p className="text-sm font-semibold leading-6 text-[#35412E]">
                         {getAddress(request.address)}
                       </p>
-
                       {request.address?.additionalDetails && (
                         <p className="mt-2 text-xs leading-5 text-[#74796D]">
                           {request.address.additionalDetails}
                         </p>
                       )}
                     </div>
-
                     <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <div className="rounded-xl border border-[#EEEDE6] p-3">
-                        <p className="text-[10px] font-bold uppercase tracking-wide text-[#929589]">
-                          Preferred date
-                        </p>
-
-                        <p className="mt-2 text-sm font-semibold text-[#35412E]">
-                          {formatDate(request.preferredDate)}
-                        </p>
-                      </div>
-
-                      <div className="rounded-xl border border-[#EEEDE6] p-3">
-                        <p className="text-[10px] font-bold uppercase tracking-wide text-[#929589]">
-                          Preferred time
-                        </p>
-
-                        <p className="mt-2 text-sm font-semibold text-[#35412E]">
-                          {request.preferredTimeSlot || "Not specified"}
-                        </p>
-                      </div>
-
-                      <div className="rounded-xl border border-[#EEEDE6] p-3">
-                        <p className="text-[10px] font-bold uppercase tracking-wide text-[#929589]">
-                          Scheduled date
-                        </p>
-
-                        <p className="mt-2 text-sm font-semibold text-[#35412E]">
-                          {formatDate(request.scheduledDate)}
-                        </p>
-                      </div>
-
-                      <div className="rounded-xl border border-[#EEEDE6] p-3">
-                        <p className="text-[10px] font-bold uppercase tracking-wide text-[#929589]">
-                          Scheduled time
-                        </p>
-
-                        <p className="mt-2 text-sm font-semibold text-[#35412E]">
-                          {request.scheduledTimeSlot || "Not scheduled"}
-                        </p>
-                      </div>
+                      {[
+                        {
+                          label: "Preferred date",
+                          value: formatDate(request.preferredDate),
+                        },
+                        {
+                          label: "Preferred time",
+                          value: request.preferredTimeSlot || "Not specified",
+                        },
+                        {
+                          label: "Scheduled date",
+                          value: formatDate(request.scheduledDate),
+                        },
+                        {
+                          label: "Scheduled time",
+                          value: request.scheduledTimeSlot || "Not scheduled",
+                        },
+                      ].map((item) => (
+                        <div
+                          key={item.label}
+                          className="rounded-xl border border-[#EEEDE6] p-3"
+                        >
+                          <p className="text-[10px] font-bold uppercase tracking-wide text-[#929589]">
+                            {item.label}
+                          </p>
+                          <p className="mt-2 text-sm font-semibold text-[#35412E]">
+                            {item.value}
+                          </p>
+                        </div>
+                      ))}
                     </div>
                   </div>
                 </section>
@@ -1208,12 +1239,10 @@ export default function OperatorRequestDetailsPage() {
                     <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F0F2EB] text-[#284615]">
                       <Recycle size={19} />
                     </div>
-
                     <div>
                       <h2 className="font-bold text-[#1B1C19]">
                         Waste category details
                       </h2>
-
                       <p className="text-xs text-[#929589]">
                         Category-wise estimated and collected information
                       </p>
@@ -1232,50 +1261,41 @@ export default function OperatorRequestDetailsPage() {
                               <p className="text-sm font-bold text-[#35412E]">
                                 {item.categoryName || `Category ${index + 1}`}
                               </p>
-
                               {item.description && (
                                 <p className="mt-1 text-xs leading-5 text-[#74796D]">
                                   {item.description}
                                 </p>
                               )}
                             </div>
-
                             <div className="flex flex-wrap gap-2">
                               <span className="rounded-lg bg-[#F7F7F2] px-3 py-2 text-xs font-semibold text-[#62685A]">
-                                Estimated:{" "}
-                                {formatNumber(item.estimatedWeightKg || 0)} kg
+                                Estimated: {formatNumber(item.estimatedWeightKg || 0)} kg
                               </span>
-
                               <span className="rounded-lg bg-[#F0F2EB] px-3 py-2 text-xs font-semibold text-[#45652E]">
                                 Unit price: {formatCurrency(item.unitPrice)}
                               </span>
                             </div>
                           </div>
-
                           <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-[#EEEDE6] pt-3">
                             <div>
                               <p className="text-[10px] font-semibold uppercase tracking-wide text-[#929589]">
                                 Estimated fee
                               </p>
-
                               <p className="mt-1 text-sm font-bold text-[#284615]">
                                 {formatCurrency(item.estimatedFee)}
                               </p>
                             </div>
-
                             {typeof item.finalFee === "number" && (
                               <div>
                                 <p className="text-[10px] font-semibold uppercase tracking-wide text-[#929589]">
                                   Final fee
                                 </p>
-
                                 <p className="mt-1 text-sm font-bold text-[#284615]">
                                   {formatCurrency(item.finalFee)}
                                 </p>
                               </div>
                             )}
                           </div>
-
                           {item.recyclingStatus === "PROCESSED" && (
                             <div className="mt-4 grid grid-cols-1 gap-3 border-t border-[#EEEDE6] pt-3 sm:grid-cols-3">
                               <div>
@@ -1286,7 +1306,6 @@ export default function OperatorRequestDetailsPage() {
                                   {formatNumber(item.actualWeightKg || 0)} kg
                                 </p>
                               </div>
-
                               <div>
                                 <p className="text-[10px] font-semibold uppercase tracking-wide text-[#929589]">
                                   Recyclable
@@ -1295,7 +1314,6 @@ export default function OperatorRequestDetailsPage() {
                                   {formatNumber(item.recyclableWeightKg || 0)} kg
                                 </p>
                               </div>
-
                               <div>
                                 <p className="text-[10px] font-semibold uppercase tracking-wide text-[#929589]">
                                   Non-recyclable
@@ -1306,7 +1324,6 @@ export default function OperatorRequestDetailsPage() {
                               </div>
                             </div>
                           )}
-
                           {item.imageUrl && (
                             <a
                               href={item.imageUrl}
@@ -1326,12 +1343,9 @@ export default function OperatorRequestDetailsPage() {
                       <p className="text-sm font-bold text-[#35412E]">
                         {request.categoryName || "Waste category"}
                       </p>
-
                       <p className="mt-2 text-xs text-[#74796D]">
-                        Estimated weight:{" "}
-                        {formatNumber(request.estimatedWeightKg || 0)} kg
+                        Estimated weight: {formatNumber(request.estimatedWeightKg || 0)} kg
                       </p>
-
                       <p className="mt-1 text-xs text-[#74796D]">
                         Estimated fee: {formatCurrency(request.estimatedFee)}
                       </p>
@@ -1343,7 +1357,6 @@ export default function OperatorRequestDetailsPage() {
                       <p className="text-xs font-bold text-[#556349]">
                         Customer instructions
                       </p>
-
                       <p className="mt-2 text-sm leading-6 text-[#62685A]">
                         {request.description}
                       </p>
@@ -1370,12 +1383,10 @@ export default function OperatorRequestDetailsPage() {
                       <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
                         <CalendarDays size={19} />
                       </div>
-
                       <div>
                         <h2 className="font-bold text-[#1B1C19]">
                           Schedule collection
                         </h2>
-
                         <p className="text-xs text-[#929589]">
                           Set the collection date and time for this request
                         </p>
@@ -1391,20 +1402,16 @@ export default function OperatorRequestDetailsPage() {
                           >
                             Collection date
                           </label>
-
                           <input
                             id="scheduledDate"
                             type="date"
                             min={getTodayValue()}
                             value={scheduledDate}
-                            onChange={(event) =>
-                              setScheduledDate(event.target.value)
-                            }
+                            onChange={(event) => setScheduledDate(event.target.value)}
                             required
                             className="h-12 w-full rounded-xl border border-[#E8E6DC] bg-[#FAF9F4] px-4 text-sm text-[#35412E] outline-none transition focus:border-[#78945F] focus:ring-2 focus:ring-[#78945F]/10"
                           />
                         </div>
-
                         <div>
                           <label
                             htmlFor="scheduledTimeSlot"
@@ -1412,14 +1419,11 @@ export default function OperatorRequestDetailsPage() {
                           >
                             Collection time slot
                           </label>
-
                           <input
                             id="scheduledTimeSlot"
                             type="text"
                             value={scheduledTimeSlot}
-                            onChange={(event) =>
-                              setScheduledTimeSlot(event.target.value)
-                            }
+                            onChange={(event) => setScheduledTimeSlot(event.target.value)}
                             placeholder="e.g. 10:00 AM - 12:00 PM"
                             required
                             maxLength={100}
@@ -1427,7 +1431,6 @@ export default function OperatorRequestDetailsPage() {
                           />
                         </div>
                       </div>
-
                       <button
                         type="submit"
                         disabled={submittingSchedule}
@@ -1458,15 +1461,12 @@ export default function OperatorRequestDetailsPage() {
                       <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#EDF2E8] text-[#45652E]">
                         <Weight size={19} />
                       </div>
-
                       <div>
                         <h2 className="font-bold text-[#1B1C19]">
                           Record collection
                         </h2>
-
                         <p className="text-xs text-[#929589]">
-                          Enter actual collected weights to calculate the final
-                          fee
+                          Enter actual collected weights to calculate the final fee
                         </p>
                       </div>
                     </div>
@@ -1476,8 +1476,7 @@ export default function OperatorRequestDetailsPage() {
                         <div className="space-y-4">
                           {request.items.map((item, index) => {
                             const entry = weightEntries.find(
-                              (weight) =>
-                                weight.categoryId === item.categoryId
+                              (weight) => weight.categoryId === item.categoryId
                             );
 
                             return (
@@ -1487,19 +1486,12 @@ export default function OperatorRequestDetailsPage() {
                               >
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                   <p className="text-sm font-bold text-[#35412E]">
-                                    {item.categoryName ||
-                                      `Category ${index + 1}`}
+                                    {item.categoryName || `Category ${index + 1}`}
                                   </p>
-
                                   <span className="text-xs text-[#929589]">
-                                    Estimated:{" "}
-                                    {formatNumber(
-                                      item.estimatedWeightKg || 0
-                                    )}{" "}
-                                    kg
+                                    Estimated: {formatNumber(item.estimatedWeightKg || 0)} kg
                                   </span>
                                 </div>
-
                                 <div className="mt-3">
                                   <label
                                     htmlFor={`actual-weight-${index}`}
@@ -1507,7 +1499,6 @@ export default function OperatorRequestDetailsPage() {
                                   >
                                     Actual collected weight (kg)
                                   </label>
-
                                   <input
                                     id={`actual-weight-${index}`}
                                     type="number"
@@ -1539,16 +1530,13 @@ export default function OperatorRequestDetailsPage() {
                           >
                             Actual collected weight (kg)
                           </label>
-
                           <input
                             id="legacyActualWeight"
                             type="number"
                             min="0.01"
                             step="0.01"
                             value={legacyActualWeight}
-                            onChange={(event) =>
-                              setLegacyActualWeight(event.target.value)
-                            }
+                            onChange={(event) => setLegacyActualWeight(event.target.value)}
                             required
                             placeholder="Enter actual collected weight"
                             className="h-12 w-full rounded-xl border border-[#E8E6DC] bg-[#FAF9F4] px-4 text-sm text-[#35412E] outline-none transition placeholder:text-[#A0A395] focus:border-[#78945F] focus:ring-2 focus:ring-[#78945F]/10"
@@ -1563,43 +1551,100 @@ export default function OperatorRequestDetailsPage() {
                         >
                           Collection notes
                         </label>
-
                         <textarea
                           id="collectionNotes"
                           rows={4}
                           value={collectionNotes}
-                          onChange={(event) =>
-                            setCollectionNotes(event.target.value)
-                          }
+                          onChange={(event) => setCollectionNotes(event.target.value)}
                           placeholder="Add notes about the collection, condition of waste, or any issues..."
                           maxLength={2000}
                           className="w-full resize-y rounded-xl border border-[#E8E6DC] bg-[#FAF9F4] px-4 py-3 text-sm text-[#35412E] outline-none transition placeholder:text-[#A0A395] focus:border-[#78945F] focus:ring-2 focus:ring-[#78945F]/10"
                         />
                       </div>
 
+                      {/* Multiple collection proof image upload */}
                       <div>
+                        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                          <label
+                            htmlFor="collectionProofImages"
+                            className="block text-xs font-bold text-[#556349]"
+                          >
+                            Collection proof images (optional)
+                          </label>
+                          <span className="text-[11px] text-[#929589]">
+                            {selectedProofImages.length}/{MAX_PROOF_IMAGES} selected
+                          </span>
+                        </div>
+
                         <label
-                          htmlFor="proofImageUrl"
-                          className="mb-2 block text-xs font-bold text-[#556349]"
+                          htmlFor="collectionProofImages"
+                          className="flex min-h-[130px] cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-[#DCE7D3] bg-[#FAF9F4] px-5 py-6 text-center transition hover:border-[#78945F] hover:bg-[#F5F7F1]"
                         >
-                          Collection proof image URL (optional)
+                          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#E6EBDD] text-[#45652E]">
+                            <Upload size={21} />
+                          </div>
+                          <span className="mt-3 text-sm font-bold text-[#35412E]">
+                            Select collection proof images
+                          </span>
+                          <span className="mt-1 text-xs text-[#929589]">
+                            Choose multiple JPG, PNG, WebP, or AVIF images
+                          </span>
+                          <span className="mt-1 text-[11px] text-[#929589]">
+                            Maximum 10 images · 5 MB per image
+                          </span>
                         </label>
 
                         <input
-                          id="proofImageUrl"
-                          type="url"
-                          value={proofImageUrl}
-                          onChange={(event) =>
-                            setProofImageUrl(event.target.value)
+                          id="collectionProofImages"
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp,image/avif"
+                          multiple
+                          disabled={
+                            submittingCollection ||
+                            selectedProofImages.length >= MAX_PROOF_IMAGES
                           }
-                          placeholder="Paste the uploaded proof image URL"
-                          className="h-12 w-full rounded-xl border border-[#E8E6DC] bg-[#FAF9F4] px-4 text-sm text-[#35412E] outline-none transition placeholder:text-[#A0A395] focus:border-[#78945F] focus:ring-2 focus:ring-[#78945F]/10"
+                          onChange={handleProofImageSelection}
+                          className="sr-only"
                         />
 
-                        <p className="mt-2 text-[11px] leading-5 text-[#929589]">
-                          This field accepts an image URL. File upload can be
-                          connected to your existing upload endpoint separately.
-                        </p>
+                        {selectedProofImages.length > 0 && (
+                          <div className="mt-4">
+                            <p className="mb-3 text-xs font-semibold text-[#556349]">
+                              Selected images — click the remove icon to discard an image
+                            </p>
+                            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+                              {selectedProofImages.map((image, index) => (
+                                <div
+                                  key={`${image.file.name}-${index}`}
+                                  className="group relative overflow-hidden rounded-xl border border-[#E8E6DC] bg-white"
+                                >
+                                  <img
+                                    src={image.previewUrl}
+                                    alt={`Collection proof preview ${index + 1}`}
+                                    className="h-32 w-full object-cover"
+                                  />
+                                  <div className="border-t border-[#EEEDE6] p-2">
+                                    <p className="truncate text-[10px] font-semibold text-[#556349]">
+                                      {image.file.name}
+                                    </p>
+                                    <p className="mt-0.5 text-[10px] text-[#929589]">
+                                      {(image.file.size / (1024 * 1024)).toFixed(2)} MB
+                                    </p>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => removeProofImage(index)}
+                                    disabled={submittingCollection}
+                                    aria-label={`Remove ${image.file.name}`}
+                                    className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-white/95 text-red-600 shadow transition hover:bg-red-50 disabled:opacity-50"
+                                  >
+                                    <Trash2 size={15} />
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
                       </div>
 
                       <div className="rounded-xl border border-[#DCE7D3] bg-[#F0F2EB] p-4">
@@ -1608,12 +1653,10 @@ export default function OperatorRequestDetailsPage() {
                             size={18}
                             className="mt-0.5 shrink-0 text-[#45652E]"
                           />
-
                           <div>
                             <p className="text-xs font-bold text-[#45652E]">
                               Final fee calculation
                             </p>
-
                             <p className="mt-1 text-xs leading-5 text-[#68745D]">
                               The server will calculate the final fee using
                               each category's actual collected weight and its
@@ -1631,7 +1674,7 @@ export default function OperatorRequestDetailsPage() {
                         {submittingCollection ? (
                           <>
                             <RefreshCw size={16} className="animate-spin" />
-                            Submitting collection...
+                            Uploading and submitting...
                           </>
                         ) : (
                           <>
@@ -1645,23 +1688,18 @@ export default function OperatorRequestDetailsPage() {
                 )}
 
                 {/* Collection and payment summary */}
-                {[
-                  "COLLECTED",
-                  "AWAITING_PAYMENT",
-                  "PAID",
-                  "COMPLETED",
-                ].includes(request.status) && (
+                {["COLLECTED", "AWAITING_PAYMENT", "PAID", "COMPLETED"].includes(
+                  request.status
+                ) && (
                   <section className="rounded-2xl border border-[#DCE7D3] bg-white p-5 sm:p-6">
                     <div className="mb-5 flex items-center gap-3">
                       <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#EDF2E8] text-[#45652E]">
                         <CheckCircle2 size={19} />
                       </div>
-
                       <div>
                         <h2 className="font-bold text-[#1B1C19]">
                           Collection summary
                         </h2>
-
                         <p className="text-xs text-[#929589]">
                           Recorded collection and payment information
                         </p>
@@ -1673,27 +1711,22 @@ export default function OperatorRequestDetailsPage() {
                         <p className="text-[10px] font-bold uppercase tracking-wide text-[#929589]">
                           Collection date
                         </p>
-
                         <p className="mt-2 text-sm font-bold text-[#35412E]">
                           {formatDateTime(request.collectionDate)}
                         </p>
                       </div>
-
                       <div className="rounded-xl bg-[#FAF9F4] p-4">
                         <p className="text-[10px] font-bold uppercase tracking-wide text-[#929589]">
                           Actual weight
                         </p>
-
                         <p className="mt-2 text-sm font-bold text-[#35412E]">
                           {formatNumber(actualWeight)} kg
                         </p>
                       </div>
-
                       <div className="rounded-xl bg-[#F0F2EB] p-4">
                         <p className="text-[10px] font-bold uppercase tracking-wide text-[#68745D]">
                           Final fee
                         </p>
-
                         <p className="mt-2 text-lg font-extrabold text-[#284615]">
                           {formatCurrency(request.finalFee)}
                         </p>
@@ -1704,7 +1737,6 @@ export default function OperatorRequestDetailsPage() {
                       <span className="text-xs font-semibold text-[#74796D]">
                         Payment status:
                       </span>
-
                       <span className="rounded-full border border-[#E8E6DC] bg-[#F5F4EF] px-3 py-1.5 text-[10px] font-bold text-[#556349]">
                         {request.paymentStatus || "UNPAID"}
                       </span>
@@ -1715,24 +1747,52 @@ export default function OperatorRequestDetailsPage() {
                         <p className="text-xs font-bold text-[#556349]">
                           Collection notes
                         </p>
-
                         <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-[#62685A]">
                           {request.collectionNotes}
                         </p>
                       </div>
                     )}
 
-                    {request.collectionProofImageUrl && (
-                      <a
-                        href={request.collectionProofImageUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="mt-4 inline-flex items-center gap-2 text-xs font-semibold text-[#45652E] hover:underline"
-                      >
-                        <ImageIcon size={15} />
-                        View collection proof
-                      </a>
-                    )}
+                    {/* Display all saved proof images, with legacy single-image fallback */}
+                    {(() => {
+                      const proofImages =
+                        request.collectionProofImageUrls?.length
+                          ? request.collectionProofImageUrls
+                          : request.collectionProofImageUrl
+                            ? [request.collectionProofImageUrl]
+                            : [];
+
+                      if (!proofImages.length) return null;
+
+                      return (
+                        <div className="mt-5">
+                          <p className="mb-3 text-xs font-bold text-[#556349]">
+                            Collection proof images ({proofImages.length})
+                          </p>
+                          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+                            {proofImages.map((imageUrl, index) => (
+                              <a
+                                key={`${imageUrl}-${index}`}
+                                href={imageUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="group overflow-hidden rounded-xl border border-[#E8E6DC] bg-white"
+                              >
+                                <img
+                                  src={imageUrl}
+                                  alt={`Collection proof ${index + 1}`}
+                                  className="h-36 w-full object-cover transition duration-300 group-hover:scale-105"
+                                />
+                                <span className="flex items-center gap-2 border-t border-[#EEEDE6] px-3 py-2 text-[11px] font-semibold text-[#45652E]">
+                                  <ImageIcon size={14} />
+                                  View image {index + 1}
+                                </span>
+                              </a>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </section>
                 )}
 
@@ -1740,10 +1800,7 @@ export default function OperatorRequestDetailsPage() {
                 {request.status === "AWAITING_PAYMENT" && (
                   <section className="rounded-2xl border border-orange-100 bg-white p-5 sm:p-6">
                     <div className="flex items-start gap-3">
-                      <Clock3
-                        size={20}
-                        className="mt-0.5 text-orange-600"
-                      />
+                      <Clock3 size={20} className="mt-0.5 text-orange-600" />
                       <div>
                         <h2 className="font-bold text-[#1B1C19]">
                           Waiting for customer payment
@@ -1785,17 +1842,11 @@ export default function OperatorRequestDetailsPage() {
                 {["REJECTED", "CANCELLED"].includes(request.status) && (
                   <section className="rounded-2xl border border-red-100 bg-white p-5 sm:p-6">
                     <div className="flex items-start gap-3">
-                      <AlertCircle
-                        size={20}
-                        className="mt-0.5 text-red-600"
-                      />
-
+                      <AlertCircle size={20} className="mt-0.5 text-red-600" />
                       <div>
                         <h2 className="font-bold text-[#1B1C19]">
-                          This request is{" "}
-                          {formatStatus(request.status).toLowerCase()}
+                          This request is {formatStatus(request.status).toLowerCase()}
                         </h2>
-
                         <p className="mt-2 text-sm leading-6 text-[#74796D]">
                           This request is no longer available for scheduling
                           or collection.
@@ -1822,19 +1873,13 @@ export default function OperatorRequestDetailsPage() {
               </>
             ) : (
               <div className="rounded-2xl border border-[#E8E6DC] bg-white px-5 py-16 text-center">
-                <PackageCheck
-                  size={30}
-                  className="mx-auto text-[#78945F]"
-                />
-
+                <PackageCheck size={30} className="mx-auto text-[#78945F]" />
                 <h2 className="mt-4 text-lg font-bold text-[#35412E]">
                   Request not available
                 </h2>
-
                 <p className="mt-2 text-sm text-[#929589]">
                   The request details could not be loaded.
                 </p>
-
                 <Link
                   href="/operator/requests"
                   className="mt-6 inline-flex rounded-xl bg-[#284615] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#3F5E2A]"
@@ -1846,12 +1891,10 @@ export default function OperatorRequestDetailsPage() {
 
             <footer className="grid grid-cols-1 items-center gap-3 border-t border-[#E8E6DC] pb-3 pt-5 text-center text-[11px] font-normal text-[#929589] sm:grid-cols-3">
               <div className="hidden sm:block" />
-
               <p className="text-center">
                 © {new Date().getFullYear()} EcoCycle. Building a cleaner
                 tomorrow, together.
               </p>
-
               <div className="flex justify-center sm:justify-end">
                 <Link
                   href="/"

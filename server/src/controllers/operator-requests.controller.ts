@@ -455,6 +455,7 @@ export const recordAssignedRequestCollection = async (
       actualWeightKg,
       collectionNotes,
       collectionProofImageUrl,
+      collectionProofImageUrls,
     } = req.body;
 
     if (
@@ -469,17 +470,44 @@ export const recordAssignedRequestCollection = async (
       return;
     }
 
-    if (
-      collectionProofImageUrl !== undefined &&
-      (typeof collectionProofImageUrl !== "string" ||
+    // Support multiple proof images and the older single-image field.
+    let proofImageUrls: string[] = [];
+
+    if (collectionProofImageUrls !== undefined) {
+      if (
+        !Array.isArray(collectionProofImageUrls) ||
+        collectionProofImageUrls.length > 10 ||
+        collectionProofImageUrls.some(
+          (url: unknown) =>
+            typeof url !== "string" ||
+            !url.trim() ||
+            url.length > 2000
+        )
+      ) {
+        res.status(400).json({
+          success: false,
+          message: "Provide up to 10 valid collection proof image URLs.",
+        });
+        return;
+      }
+
+      proofImageUrls = collectionProofImageUrls.map(
+        (url: string) => url.trim()
+      );
+    } else if (collectionProofImageUrl !== undefined) {
+      if (
+        typeof collectionProofImageUrl !== "string" ||
         !collectionProofImageUrl.trim() ||
-        collectionProofImageUrl.length > 2000)
-    ) {
-      res.status(400).json({
-        success: false,
-        message: "Invalid collection proof image URL.",
-      });
-      return;
+        collectionProofImageUrl.length > 2000
+      ) {
+        res.status(400).json({
+          success: false,
+          message: "Invalid collection proof image URL.",
+        });
+        return;
+      }
+
+      proofImageUrls = [collectionProofImageUrl.trim()];
     }
 
     let updatedItems: WasteRequestItem[] | undefined;
@@ -625,12 +653,9 @@ export const recordAssignedRequestCollection = async (
       updateFields.collectionNotes = collectionNotes.trim();
     }
 
-    if (
-      typeof collectionProofImageUrl === "string" &&
-      collectionProofImageUrl.trim()
-    ) {
-      updateFields.collectionProofImageUrl =
-        collectionProofImageUrl.trim();
+    if (proofImageUrls.length > 0) {
+      updateFields.collectionProofImageUrls = proofImageUrls;
+      updateFields.collectionProofImageUrl = proofImageUrls[0];
     }
 
     const result = await getWasteRequestCollection().updateOne(

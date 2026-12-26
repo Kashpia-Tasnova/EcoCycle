@@ -25,7 +25,12 @@ interface RequestItemInput {
   estimatedWeightKg: number;
   description?: string;
   imageUrl?: string;
+  imageUrls?: string[];
 }
+
+type WasteRequestItemWithImages = WasteRequestItem & {
+  imageUrls?: string[];
+};
 
 interface AddressInput {
   street: string;
@@ -35,6 +40,8 @@ interface AddressInput {
   additionalDetails?: string;
 }
 
+const MAX_IMAGES_PER_CATEGORY = 10;
+
 const generateRequestNumber = async (): Promise<string> => {
   const collection = getWasteRequestCollection();
 
@@ -42,6 +49,7 @@ const generateRequestNumber = async (): Promise<string> => {
 
   do {
     const date = new Date();
+
     const datePart = [
       date.getFullYear(),
       String(date.getMonth() + 1).padStart(2, "0"),
@@ -70,6 +78,7 @@ const getValidRequestId = (
       success: false,
       message: "Invalid waste request ID.",
     });
+
     return null;
   }
 
@@ -113,6 +122,7 @@ const getCustomerDetails = async (customerId: string) => {
 
 // -----------------------------------------------------------------------------
 // CUSTOMER: Create a waste collection request.
+// Supports multiple images for every waste category.
 // -----------------------------------------------------------------------------
 
 export const createWasteRequest = async (
@@ -125,6 +135,7 @@ export const createWasteRequest = async (
         success: false,
         message: "Authentication required.",
       });
+
       return;
     }
 
@@ -157,6 +168,7 @@ export const createWasteRequest = async (
         success: false,
         message: "Please select at least one waste category.",
       });
+
       return;
     }
 
@@ -165,6 +177,7 @@ export const createWasteRequest = async (
         success: false,
         message: "Please select at least one waste category.",
       });
+
       return;
     }
 
@@ -173,6 +186,7 @@ export const createWasteRequest = async (
         success: false,
         message: "You can select a maximum of 20 waste categories.",
       });
+
       return;
     }
 
@@ -190,6 +204,7 @@ export const createWasteRequest = async (
           success: false,
           message: "Please select valid waste categories.",
         });
+
         return;
       }
 
@@ -200,6 +215,7 @@ export const createWasteRequest = async (
           success: false,
           message: "A waste category cannot be selected more than once.",
         });
+
         return;
       }
 
@@ -214,6 +230,7 @@ export const createWasteRequest = async (
           success: false,
           message: "Every category must have a weight greater than zero.",
         });
+
         return;
       }
 
@@ -225,9 +242,11 @@ export const createWasteRequest = async (
           success: false,
           message: "Invalid category description.",
         });
+
         return;
       }
 
+      // Validate the legacy single-image field.
       if (
         item.imageUrl !== undefined &&
         (typeof item.imageUrl !== "string" || !item.imageUrl.trim())
@@ -236,7 +255,42 @@ export const createWasteRequest = async (
           success: false,
           message: "Invalid category image URL.",
         });
+
         return;
+      }
+
+      // Validate the new multiple-image field.
+      if (item.imageUrls !== undefined) {
+        if (!Array.isArray(item.imageUrls)) {
+          res.status(400).json({
+            success: false,
+            message: "Category image URLs must be an array.",
+          });
+
+          return;
+        }
+
+        if (item.imageUrls.length > MAX_IMAGES_PER_CATEGORY) {
+          res.status(400).json({
+            success: false,
+            message: `You can upload a maximum of ${MAX_IMAGES_PER_CATEGORY} images per category.`,
+          });
+
+          return;
+        }
+
+        const hasInvalidImageUrl = item.imageUrls.some(
+          (url) => typeof url !== "string" || !url.trim()
+        );
+
+        if (hasInvalidImageUrl) {
+          res.status(400).json({
+            success: false,
+            message: "One or more category image URLs are invalid.",
+          });
+
+          return;
+        }
       }
 
       categoryIds.push(new ObjectId(item.categoryId));
@@ -256,6 +310,7 @@ export const createWasteRequest = async (
         success: false,
         message: "Please provide a complete pickup address.",
       });
+
       return;
     }
 
@@ -266,6 +321,7 @@ export const createWasteRequest = async (
         success: false,
         message: "Please select a preferred pickup date.",
       });
+
       return;
     }
 
@@ -276,6 +332,7 @@ export const createWasteRequest = async (
         success: false,
         message: "Invalid pickup date.",
       });
+
       return;
     }
 
@@ -298,6 +355,7 @@ export const createWasteRequest = async (
         success: false,
         message: "Pickup date cannot be in the past.",
       });
+
       return;
     }
 
@@ -309,6 +367,7 @@ export const createWasteRequest = async (
         success: false,
         message: "Please select a preferred pickup time slot.",
       });
+
       return;
     }
 
@@ -317,6 +376,7 @@ export const createWasteRequest = async (
         success: false,
         message: "Invalid request description.",
       });
+
       return;
     }
 
@@ -328,6 +388,7 @@ export const createWasteRequest = async (
         success: false,
         message: "Invalid waste image URL.",
       });
+
       return;
     }
 
@@ -344,6 +405,7 @@ export const createWasteRequest = async (
         message:
           "One or more selected waste categories were not found or are inactive.",
       });
+
       return;
     }
 
@@ -354,43 +416,67 @@ export const createWasteRequest = async (
       ])
     );
 
-    const savedItems: WasteRequestItem[] = requestItems.map((item) => {
-      const category = categoryMap.get(item.categoryId.toLowerCase());
-
-      if (
-        !category ||
-        typeof category.pricePerKg !== "number" ||
-        !Number.isFinite(category.pricePerKg) ||
-        category.pricePerKg < 0
-      ) {
-        throw new Error(
-          `Pricing is not configured for category ${item.categoryId}.`
+    const savedItems: WasteRequestItemWithImages[] =
+      requestItems.map((item) => {
+        const category = categoryMap.get(
+          item.categoryId.toLowerCase()
         );
-      }
 
-      const unitPrice = category.pricePerKg;
+        if (
+          !category ||
+          typeof category.pricePerKg !== "number" ||
+          !Number.isFinite(category.pricePerKg) ||
+          category.pricePerKg < 0
+        ) {
+          throw new Error(
+            `Pricing is not configured for category ${item.categoryId}.`
+          );
+        }
 
-      const itemEstimatedFee = Number(
-        (item.estimatedWeightKg * unitPrice).toFixed(2)
-      );
+        const unitPrice = category.pricePerKg;
 
-      return {
-        categoryId: category._id!,
-        categoryName: category.name,
-        estimatedWeightKg: item.estimatedWeightKg,
-        unitPrice,
-        estimatedFee: itemEstimatedFee,
+        const itemEstimatedFee = Number(
+          (item.estimatedWeightKg * unitPrice).toFixed(2)
+        );
 
-        ...(typeof item.description === "string" &&
-        item.description.trim()
-          ? { description: item.description.trim() }
-          : {}),
+        // Prefer the new array field.
+        // Fall back to the old single-image field for compatibility.
+        const imageUrls = Array.isArray(item.imageUrls)
+          ? [
+              ...new Set(
+                item.imageUrls
+                  .map((url) => url.trim())
+                  .filter(Boolean)
+              ),
+            ]
+          : typeof item.imageUrl === "string" && item.imageUrl.trim()
+            ? [item.imageUrl.trim()]
+            : [];
 
-        ...(typeof item.imageUrl === "string" && item.imageUrl.trim()
-          ? { imageUrl: item.imageUrl.trim() }
-          : {}),
-      };
-    });
+        return {
+          categoryId: category._id!,
+          categoryName: category.name,
+          estimatedWeightKg: item.estimatedWeightKg,
+          unitPrice,
+          estimatedFee: itemEstimatedFee,
+
+          ...(typeof item.description === "string" &&
+          item.description.trim()
+            ? { description: item.description.trim() }
+            : {}),
+
+          // Save all images in the new array field.
+          ...(imageUrls.length > 0
+            ? { imageUrls }
+            : {}),
+
+          // Keep the first image in the old field for compatibility
+          // with existing frontend pages and older request records.
+          ...(imageUrls.length > 0
+            ? { imageUrl: imageUrls[0] }
+            : {}),
+        };
+      });
 
     const estimatedFee = Number(
       savedItems
@@ -508,6 +594,7 @@ export const getMyWasteRequests = async (
         success: false,
         message: "Authentication required.",
       });
+
       return;
     }
 
@@ -546,6 +633,7 @@ export const getMyWasteRequestById = async (
         success: false,
         message: "Authentication required.",
       });
+
       return;
     }
 
@@ -563,6 +651,7 @@ export const getMyWasteRequestById = async (
         success: false,
         message: "Waste collection request not found.",
       });
+
       return;
     }
 
@@ -719,6 +808,7 @@ export const getWasteRequestByIdForAdmin = async (
         success: false,
         message: "Waste collection request not found.",
       });
+
       return;
     }
 
@@ -786,6 +876,7 @@ export const approveWasteRequest = async (
         success: false,
         message: "Please select a valid operator.",
       });
+
       return;
     }
 
@@ -798,6 +889,7 @@ export const approveWasteRequest = async (
         success: false,
         message: "Waste collection request not found.",
       });
+
       return;
     }
 
@@ -806,6 +898,7 @@ export const approveWasteRequest = async (
         success: false,
         message: "Only newly requested collections can be approved.",
       });
+
       return;
     }
 
@@ -816,6 +909,7 @@ export const approveWasteRequest = async (
         success: false,
         message: "The selected operator is inactive or unavailable.",
       });
+
       return;
     }
 
@@ -827,6 +921,7 @@ export const approveWasteRequest = async (
           success: false,
           message: "Invalid scheduled pickup date.",
         });
+
         return;
       }
 
@@ -837,6 +932,7 @@ export const approveWasteRequest = async (
           success: false,
           message: "Invalid scheduled pickup date.",
         });
+
         return;
       }
 
@@ -859,6 +955,7 @@ export const approveWasteRequest = async (
           success: false,
           message: "Scheduled pickup date cannot be in the past.",
         });
+
         return;
       }
     }
@@ -892,6 +989,7 @@ export const approveWasteRequest = async (
         message:
           "This request has already been updated. Please refresh and try again.",
       });
+
       return;
     }
 
@@ -976,6 +1074,7 @@ export const reassignWasteRequestOperator = async (
         success: false,
         message: "Please select a valid operator.",
       });
+
       return;
     }
 
@@ -988,6 +1087,7 @@ export const reassignWasteRequestOperator = async (
         success: false,
         message: "Waste collection request not found.",
       });
+
       return;
     }
 
@@ -1001,6 +1101,7 @@ export const reassignWasteRequestOperator = async (
         message:
           "The operator cannot be changed after collection has started or payment has been completed.",
       });
+
       return;
     }
 
@@ -1011,6 +1112,7 @@ export const reassignWasteRequestOperator = async (
         success: false,
         message: "The selected operator is inactive or unavailable.",
       });
+
       return;
     }
 
@@ -1038,6 +1140,7 @@ export const reassignWasteRequestOperator = async (
         message:
           "This request can no longer be reassigned. Please refresh and try again.",
       });
+
       return;
     }
 
@@ -1143,6 +1246,7 @@ export const rejectWasteRequest = async (
         success: false,
         message: "A rejection reason is required.",
       });
+
       return;
     }
 
@@ -1151,6 +1255,7 @@ export const rejectWasteRequest = async (
         success: false,
         message: "The rejection reason must be at least 5 characters.",
       });
+
       return;
     }
 
@@ -1159,6 +1264,7 @@ export const rejectWasteRequest = async (
         success: false,
         message: "The rejection reason cannot exceed 500 characters.",
       });
+
       return;
     }
 
@@ -1185,6 +1291,7 @@ export const rejectWasteRequest = async (
           success: false,
           message: "Waste collection request not found.",
         });
+
         return;
       }
 
@@ -1192,6 +1299,7 @@ export const rejectWasteRequest = async (
         success: false,
         message: "Only newly requested collections can be rejected.",
       });
+
       return;
     }
 

@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
@@ -121,15 +122,63 @@ const summaryItems: {
   suffix?: string;
   format?: "currency";
 }[] = [
-  { key: "totalCustomers", label: "Total Customers", icon: Users, description: "Registered accounts" },
-  { key: "totalOperators", label: "Total Operators", icon: ShieldCheck, description: "Registered operators" },
-  { key: "totalRequests", label: "Collection Requests", icon: ClipboardList, description: "All submitted requests" },
-  { key: "pendingRequests", label: "Pending Requests", icon: Activity, description: "Awaiting approval" },
-  { key: "scheduledPickups", label: "Scheduled Pickups", icon: Wallet, description: "Approved pickup schedules" },
-  { key: "completedRequests", label: "Completed Requests", icon: ShieldCheck, description: "Successfully completed" },
-  { key: "totalWasteCollected", label: "Waste Collected", icon: Recycle, description: "Actual recorded weight", suffix: "kg" },
-  { key: "totalRecycledWaste", label: "Recycled Waste", icon: Leaf, description: "Recorded recycled weight", suffix: "kg" },
-  { key: "totalRevenue", label: "Total Revenue", icon: Wallet, description: "Verified payment revenue", format: "currency" },
+  {
+    key: "totalCustomers",
+    label: "Total Customers",
+    icon: Users,
+    description: "Registered accounts",
+  },
+  {
+    key: "totalOperators",
+    label: "Total Operators",
+    icon: ShieldCheck,
+    description: "Registered operators",
+  },
+  {
+    key: "totalRequests",
+    label: "Collection Requests",
+    icon: ClipboardList,
+    description: "All submitted requests",
+  },
+  {
+    key: "pendingRequests",
+    label: "Pending Requests",
+    icon: Activity,
+    description: "Awaiting approval",
+  },
+  {
+    key: "scheduledPickups",
+    label: "Scheduled Pickups",
+    icon: Wallet,
+    description: "Approved pickup schedules",
+  },
+  {
+    key: "completedRequests",
+    label: "Completed Requests",
+    icon: ShieldCheck,
+    description: "Successfully completed",
+  },
+  {
+    key: "totalWasteCollected",
+    label: "Waste Collected",
+    icon: Recycle,
+    description: "Actual recorded weight",
+    suffix: "kg",
+  },
+  {
+    key: "totalRecycledWaste",
+    label: "Recycled Waste",
+    icon: Leaf,
+    description: "Recorded recycled weight",
+    suffix: "kg",
+  },
+  {
+    key: "totalRevenue",
+    label: "Total Revenue",
+    icon: Wallet,
+    description: "Verified payment revenue",
+    format: "currency",
+  },
 ];
 
 const requestStatuses = [
@@ -172,10 +221,11 @@ function formatNumber(value: number) {
   }).format(value);
 }
 
+// Stripe payments are stored in USD.
 function formatCurrency(value: number) {
-  return new Intl.NumberFormat("en-BD", {
+  return new Intl.NumberFormat("en-US", {
     style: "currency",
-    currency: "BDT",
+    currency: "USD",
     maximumFractionDigits: 2,
   }).format(value);
 }
