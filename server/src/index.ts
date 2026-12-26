@@ -25,6 +25,11 @@ import operatorRoutes from "./routes/operator.routes.js";
 import recyclingCenterRoutes from "./routes/recycling-center.routes.js";
 import paymentRoutes from "./routes/payment.routes.js";
 import aiRoutes from "./routes/ai.routes.js";
+import notificationRoutes from "./routes/notification.routes.js";
+
+import {
+  createNotificationIndexes,
+} from "./repositories/notification.repository.js";
 
 const app = express();
 
@@ -67,8 +72,20 @@ const startServer = async () => {
 
     console.log("MongoDB connected successfully.");
 
-    // Clean up orphaned authentication records.
+    // Initialize database.
     const db = getDB();
+
+    // --------------------------------------------------
+    // Initialize notification indexes
+    // --------------------------------------------------
+
+    await createNotificationIndexes();
+
+    console.log("Notification indexes initialized successfully.");
+
+    // --------------------------------------------------
+    // Clean up orphaned authentication records
+    // --------------------------------------------------
 
     const orphanedSessions = await db
       .collection("session")
@@ -86,7 +103,10 @@ const startServer = async () => {
       );
     }
 
-    // Initialize Better Auth.
+    // --------------------------------------------------
+    // Initialize Better Auth
+    // --------------------------------------------------
+
     const auth = createAuth(getDB());
 
     // Better Auth routes.
@@ -116,6 +136,9 @@ const startServer = async () => {
 
     // User and profile routes.
     app.use("/api/users", userRoutes);
+
+    // Notification center routes.
+    app.use("/api/notifications", notificationRoutes);
 
     // Waste category routes.
     app.use("/api/categories", categoryRoutes);
@@ -153,6 +176,7 @@ const startServer = async () => {
       console.log("Stripe payment routes are configured.");
       console.log("Gemini AI assistant routes are configured.");
       console.log("User routes are configured.");
+      console.log("Notification routes are configured.");
       console.log("Category routes are configured.");
       console.log("Upload routes are configured.");
       console.log("Waste request routes are configured.");

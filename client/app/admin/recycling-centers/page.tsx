@@ -7,7 +7,6 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import {
-  Bell,
   Building2,
   Check,
   CheckCircle2,
@@ -40,6 +39,7 @@ import toast from "react-hot-toast";
 
 import { authClient } from "@/lib/auth-client";
 import { authenticatedFetch } from "@/lib/api";
+import NotificationCenter from "@/components/dashboard/notification-center";
 
 interface AdminProfile {
   id?: string;
@@ -732,7 +732,6 @@ export default function AdminRecyclingCentersPage() {
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
-  const [notificationOpen, setNotificationOpen] = useState(false);
 
   const currentUser = session?.user as
     | {
@@ -1140,47 +1139,19 @@ export default function AdminRecyclingCentersPage() {
             </div>
 
             <div className="flex items-center gap-2 sm:gap-3">
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNotificationOpen((value) => !value);
+              {/* Shared notifications */}
+              <NotificationCenter
+                onOpenChange={(open) => {
+                  if (open) {
                     setProfileMenuOpen(false);
-                  }}
-                  className="relative rounded-xl p-2.5 text-[#788071] transition hover:bg-[#F1F3ED] hover:text-[#284615]"
-                  aria-label="Notifications"
-                >
-                  <Bell size={19} />
-                  <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-[#B45309]" />
-                </button>
-
-                <AnimatePresence>
-                  {notificationOpen && (
-                    <motion.div
-                      initial={{ opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: 8 }}
-                      className="absolute right-0 top-12 z-50 w-64 rounded-xl border border-[#E9EAE2] bg-white p-4 shadow-xl"
-                    >
-                      <p className="text-sm font-bold text-[#35412E]">
-                        Notifications
-                      </p>
-                      <p className="mt-2 text-xs leading-5 text-[#858B7D]">
-                        You are all caught up. New platform notifications will
-                        appear here.
-                      </p>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
+                  }
+                }}
+              />
 
               <div className="relative">
                 <button
                   type="button"
-                  onClick={() => {
-                    setProfileMenuOpen((value) => !value);
-                    setNotificationOpen(false);
-                  }}
+                  onClick={() => setProfileMenuOpen((value) => !value)}
                   className="flex items-center gap-2 rounded-xl p-1.5 pr-2 transition hover:bg-[#F4F5EF]"
                 >
                   <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl bg-[#EAF0E5] text-xs font-bold text-[#3F5E2A]">
@@ -1734,24 +1705,25 @@ export default function AdminRecyclingCentersPage() {
               </>
             )}
           </main>
-{/* Footer */}
-<footer className="mx-4 mt-5 grid grid-cols-1 items-center gap-3 border-t border-[#E8E6DC] bg-[#FAF9F4] pb-3 pt-5 text-center text-[11px] font-normal text-[#929589] sm:mx-6 sm:grid-cols-3 lg:mx-8">
-  <div className="hidden sm:block" />
 
-  <p className="text-center">
-    © {new Date().getFullYear()} EcoCycle. Building a cleaner tomorrow,
-    together.
-  </p>
+          {/* Footer */}
+          <footer className="mx-4 mt-5 grid grid-cols-1 items-center gap-3 border-t border-[#E8E6DC] bg-[#FAF9F4] pb-3 pt-5 text-center text-[11px] font-normal text-[#929589] sm:mx-6 sm:grid-cols-3 lg:mx-8">
+            <div className="hidden sm:block" />
 
-  <div className="flex justify-center sm:justify-end">
-    <Link
-      href="/"
-      className="text-[11px] font-normal text-[#929589] transition-colors hover:text-[#556349]"
-    >
-      Public Website
-    </Link>
-  </div>
-</footer>
+            <p className="text-center">
+              © {new Date().getFullYear()} EcoCycle. Building a cleaner
+              tomorrow, together.
+            </p>
+
+            <div className="flex justify-center sm:justify-end">
+              <Link
+                href="/"
+                className="text-[11px] font-normal text-[#929589] transition-colors hover:text-[#556349]"
+              >
+                Public Website
+              </Link>
+            </div>
+          </footer>
         </div>
       </div>
 

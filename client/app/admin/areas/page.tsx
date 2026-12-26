@@ -7,7 +7,6 @@ import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import {
   AlertCircle,
-  Bell,
   CheckCircle2,
   ChevronDown,
   ClipboardList,
@@ -35,6 +34,7 @@ import toast from "react-hot-toast";
 
 import { authClient } from "@/lib/auth-client";
 import { authenticatedFetch } from "@/lib/api";
+import NotificationCenter from "@/components/dashboard/notification-center";
 
 type ServiceArea = {
   _id: string;
@@ -79,12 +79,20 @@ const emptyForm: AreaForm = {
 
 const navigationItems: NavigationItem[] = [
   { label: "Overview", href: "/admin/dashboard", icon: Globe },
-  { label: "Collection Requests", href: "/admin/requests", icon: ClipboardList },
+  {
+    label: "Collection Requests",
+    href: "/admin/requests",
+    icon: ClipboardList,
+  },
   { label: "Waste Categories", href: "/admin/categories", icon: Recycle },
   { label: "Pricing", href: "/admin/pricing", icon: Wallet },
   { label: "Operators", href: "/admin/operators", icon: Users },
   { label: "Service Areas", href: "/admin/areas", icon: Globe },
-  { label: "Recycling Centers", href: "/admin/recycling-centers", icon: Leaf },
+  {
+    label: "Recycling Centers",
+    href: "/admin/recycling-centers",
+    icon: Leaf,
+  },
   { label: "My Profile", href: "/admin/profile", icon: UserRound },
 ];
 
@@ -163,13 +171,14 @@ export default function AdminServiceAreasPage() {
 
   const [profile, setProfile] = useState<AdminProfile | null>(null);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
-  const [notificationsOpen, setNotificationsOpen] = useState(false);
 
   const [areas, setAreas] = useState<ServiceArea[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null);
+  const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(
+    null
+  );
 
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState<
@@ -583,58 +592,28 @@ export default function AdminServiceAreasPage() {
                 aria-label="Refresh service areas"
                 className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E8E6DC] bg-white text-[#556349] transition hover:text-[#284615] disabled:opacity-50"
               >
-                <RefreshCw size={17} className={loading ? "animate-spin" : ""} />
+                <RefreshCw
+                  size={17}
+                  className={loading ? "animate-spin" : ""}
+                />
               </button>
 
-              {/* Notifications */}
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNotificationsOpen(!notificationsOpen);
+              {/* Shared notifications */}
+              <NotificationCenter
+                onOpenChange={(open) => {
+                  if (open) {
                     setProfileMenuOpen(false);
-                  }}
-                  aria-label="Notifications"
-                  aria-expanded={notificationsOpen}
-                  className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E8E6DC] bg-white text-[#556349] transition hover:border-[#C8D0BE] hover:text-[#284615]"
-                >
-                  <Bell size={18} />
-                </button>
-
-                <AnimatePresence>
-                  {notificationsOpen && (
-                    <motion.div
-                      initial={{ opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: 8 }}
-                      className="fixed right-4 top-[62px] z-50 w-[min(320px,calc(100vw-32px))] rounded-2xl border border-[#E8E6DC] bg-white p-4 shadow-xl"
-                    >
-                      <h3 className="font-bold text-[#1B1C19]">
-                        Notifications
-                      </h3>
-                      <div className="py-8 text-center">
-                        <Bell size={25} className="mx-auto text-[#A3A797]" />
-                        <p className="mt-3 text-sm font-semibold text-[#556349]">
-                          Notification center
-                        </p>
-                        <p className="mt-1 text-xs leading-5 text-[#929589]">
-                          Notifications will appear here once the notification
-                          service is connected.
-                        </p>
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
+                  }
+                }}
+              />
 
               {/* Admin profile */}
               <div className="relative">
                 <button
                   type="button"
-                  onClick={() => {
-                    setProfileMenuOpen(!profileMenuOpen);
-                    setNotificationsOpen(false);
-                  }}
+                  onClick={() =>
+                    setProfileMenuOpen((current) => !current)
+                  }
                   aria-expanded={profileMenuOpen}
                   aria-label="Open admin profile menu"
                   className="flex items-center gap-2 rounded-xl p-1.5 transition hover:bg-[#F0EFE8] sm:gap-3"
@@ -654,7 +633,9 @@ export default function AdminServiceAreasPage() {
                     <p className="max-w-[130px] truncate text-xs font-bold text-[#1B1C19]">
                       {adminName}
                     </p>
-                    <p className="text-[10px] text-[#74796D]">Administrator</p>
+                    <p className="text-[10px] text-[#74796D]">
+                      Administrator
+                    </p>
                   </div>
                   <ChevronDown
                     size={15}
@@ -1010,25 +991,24 @@ export default function AdminServiceAreasPage() {
               </p>
             </div>
 
-           
-<footer className="grid grid-cols-1 items-center gap-3 border-t border-[#E8E6DC] pb-3 pt-5 text-center text-[11px] font-normal text-[#929589] sm:grid-cols-3">
-  <div className="hidden sm:block" />
+            {/* Footer */}
+            <footer className="grid grid-cols-1 items-center gap-3 border-t border-[#E8E6DC] pb-3 pt-5 text-center text-[11px] font-normal text-[#929589] sm:grid-cols-3">
+              <div className="hidden sm:block" />
 
-  <p className="text-center">
-    © {new Date().getFullYear()} EcoCycle. Building a cleaner tomorrow,
-    together.
-  </p>
+              <p className="text-center">
+                © {new Date().getFullYear()} EcoCycle. Building a cleaner
+                tomorrow, together.
+              </p>
 
-  <div className="flex justify-center sm:justify-end">
-    <Link
-      href="/"
-      className="text-[11px] font-normal text-[#929589] transition-colors hover:text-[#556349]"
-    >
-      Public Website
-    </Link>
-  </div>
-</footer>
-
+              <div className="flex justify-center sm:justify-end">
+                <Link
+                  href="/"
+                  className="text-[11px] font-normal text-[#929589] transition-colors hover:text-[#556349]"
+                >
+                  Public Website
+                </Link>
+              </div>
+            </footer>
           </div>
         </main>
       </div>

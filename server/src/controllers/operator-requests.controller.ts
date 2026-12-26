@@ -6,6 +6,11 @@ import { getDB } from "../config/db.js";
 import { getWasteRequestCollection } from "../repositories/waste-request.repository.js";
 import { getRecyclingCenterCollection } from "../repositories/recycling-center.repository.js";
 
+import {
+  createNotification,
+  notifyAdmins,
+} from "../services/notification.service.js";
+
 import type {
   WasteRequestStatus,
   WasteRequestItem,
@@ -335,6 +340,8 @@ export const scheduleAssignedRequest = async (
       return;
     }
 
+    const normalizedTimeSlot = scheduledTimeSlot.trim();
+
     const result = await getWasteRequestCollection().updateOne(
       {
         _id: wasteRequest._id,
@@ -345,7 +352,7 @@ export const scheduleAssignedRequest = async (
         $set: {
           status: "SCHEDULED",
           scheduledDate: parsedDate,
-          scheduledTimeSlot: scheduledTimeSlot.trim(),
+          scheduledTimeSlot: normalizedTimeSlot,
           updatedAt: new Date(),
         },
       }
@@ -363,6 +370,44 @@ export const scheduleAssignedRequest = async (
       _id: wasteRequest._id,
       operatorId: req.user!.id,
     });
+
+    const scheduleEventKey =
+      `request-scheduled:${wasteRequest._id!.toString()}:` +
+      `${parsedDate.toISOString()}:${normalizedTimeSlot}`;
+
+    await Promise.all([
+      createNotification({
+        recipientId: wasteRequest.customerId,
+        recipientRole: "customer",
+        type: "REQUEST_SCHEDULED",
+        title: "Pickup scheduled",
+        message:
+          `Your pickup request (${wasteRequest.requestNumber}) ` +
+          `has been scheduled for ${parsedDate.toLocaleDateString("en-US")}.`,
+        link: "/customer/dashboard/requests",
+        eventKey: scheduleEventKey,
+        metadata: {
+          requestId: wasteRequest._id!.toString(),
+          requestNumber: wasteRequest.requestNumber,
+          scheduledDate: parsedDate,
+          scheduledTimeSlot: normalizedTimeSlot,
+        },
+      }),
+
+      notifyAdmins({
+        type: "REQUEST_SCHEDULED",
+        title: "Pickup scheduled",
+        message:
+          `Request ${wasteRequest.requestNumber} has been scheduled ` +
+          "by its assigned operator.",
+        link: "/admin/requests",
+        eventKey: scheduleEventKey,
+        metadata: {
+          requestId: wasteRequest._id!.toString(),
+          requestNumber: wasteRequest.requestNumber,
+        },
+      }),
+    ]);
 
     res.status(200).json({
       success: true,
@@ -612,6 +657,44 @@ export const recordAssignedRequestCollection = async (
       operatorId: req.user!.id,
     });
 
+    const collectionEventKey =
+      `request-collected:${wasteRequest._id!.toString()}`;
+
+    await Promise.all([
+      createNotification({
+        recipientId: wasteRequest.customerId,
+        recipientRole: "customer",
+        type: "REQUEST_COLLECTED",
+        title: "Waste collected successfully",
+        message:
+          `Your waste collection request (${wasteRequest.requestNumber}) ` +
+          "has been collected. Please complete the pending payment.",
+        link: "/customer/dashboard/requests",
+        eventKey: collectionEventKey,
+        metadata: {
+          requestId: wasteRequest._id!.toString(),
+          requestNumber: wasteRequest.requestNumber,
+          actualWeightKg: totalActualWeight,
+          finalFee: totalFinalFee,
+        },
+      }),
+
+      notifyAdmins({
+        type: "REQUEST_COLLECTED",
+        title: "Collection completed",
+        message:
+          `Request ${wasteRequest.requestNumber} has been collected ` +
+          "and is awaiting customer payment.",
+        link: "/admin/requests",
+        eventKey: collectionEventKey,
+        metadata: {
+          requestId: wasteRequest._id!.toString(),
+          requestNumber: wasteRequest.requestNumber,
+          finalFee: totalFinalFee,
+        },
+      }),
+    ]);
+
     res.status(200).json({
       success: true,
       message:
@@ -631,19 +714,6 @@ export const recordAssignedRequestCollection = async (
 // -----------------------------------------------------------------------------
 // OPERATOR: Record recycling processing for a paid request.
 // PATCH /api/operators/requests/:id/process-recycling
-//
-// Body:
-// {
-//   recyclingCenterId: string,
-//   items: [
-//     {
-//       categoryId: string,
-//       recyclableWeightKg: number,
-//       nonRecyclableWeightKg: number
-//     }
-//   ],
-//   recyclingNotes?: string
-// }
 // -----------------------------------------------------------------------------
 
 interface RecyclingWeightInput {
@@ -850,6 +920,43 @@ export const processAssignedRequestRecycling = async (
       _id: wasteRequest._id,
       operatorId: req.user!.id,
     });
+
+    const recyclingEventKey =
+      `recycling-completed:${wasteRequest._id!.toString()}`;
+
+    await Promise.all([
+      createNotification({
+        recipientId: wasteRequest.customerId,
+        recipientRole: "customer",
+        type: "RECYCLING_COMPLETED",
+        title: "Recycling completed",
+        message:
+          `Recycling processing for your request (${wasteRequest.requestNumber}) ` +
+          "has been completed successfully.",
+        link: "/customer/dashboard/requests",
+        eventKey: recyclingEventKey,
+        metadata: {
+          requestId: wasteRequest._id!.toString(),
+          requestNumber: wasteRequest.requestNumber,
+          recyclingCenterId,
+        },
+      }),
+
+      notifyAdmins({
+        type: "RECYCLING_COMPLETED",
+        title: "Recycling completed",
+        message:
+          `Request ${wasteRequest.requestNumber} has completed ` +
+          "recycling processing.",
+        link: "/admin/requests",
+        eventKey: recyclingEventKey,
+        metadata: {
+          requestId: wasteRequest._id!.toString(),
+          requestNumber: wasteRequest.requestNumber,
+          recyclingCenterId,
+        },
+      }),
+    ]);
 
     res.status(200).json({
       success: true,

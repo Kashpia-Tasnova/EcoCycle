@@ -8,6 +8,11 @@ import { getCategoryCollection } from "../repositories/category.repository.js";
 import { getOperatorById } from "../repositories/operator.repository.js";
 import { getWasteRequestCollection } from "../repositories/waste-request.repository.js";
 
+import {
+  createNotification,
+  notifyAdmins,
+} from "../services/notification.service.js";
+
 import type {
   WasteRequest,
   WasteRequestItem,
@@ -307,10 +312,7 @@ export const createWasteRequest = async (
       return;
     }
 
-    if (
-      description !== undefined &&
-      typeof description !== "string"
-    ) {
+    if (description !== undefined && typeof description !== "string") {
       res.status(400).json({
         success: false,
         message: "Invalid request description.",
@@ -454,6 +456,21 @@ export const createWasteRequest = async (
     const result = await getWasteRequestCollection().insertOne(
       wasteRequest
     );
+
+    await notifyAdmins({
+      type: "REQUEST_CREATED",
+      title: "New pickup request",
+      message: `A new pickup request (${requestNumber}) has been submitted by a customer.`,
+      link: "/admin/requests",
+      eventKey: `request-created:${result.insertedId.toString()}`,
+      metadata: {
+        requestId: result.insertedId.toString(),
+        requestNumber,
+        customerId: req.user.id,
+        estimatedFee,
+        city: pickupAddress.city.trim(),
+      },
+    });
 
     res.status(201).json({
       success: true,
@@ -882,6 +899,45 @@ export const approveWasteRequest = async (
       _id: id,
     });
 
+    const approvalEventKey = `request-approved:${id.toString()}`;
+
+    await Promise.all([
+      createNotification({
+        recipientId: wasteRequest.customerId,
+        recipientRole: "customer",
+        type: "REQUEST_APPROVED",
+        title: "Pickup request approved",
+        message: parsedScheduledDate
+          ? `Your pickup request (${wasteRequest.requestNumber}) has been approved and scheduled for ${parsedScheduledDate.toLocaleDateString("en-US")}.`
+          : `Your pickup request (${wasteRequest.requestNumber}) has been approved. An operator has been assigned.`,
+        link: "/customer/dashboard/requests",
+        eventKey: approvalEventKey,
+        metadata: {
+          requestId: id.toString(),
+          requestNumber: wasteRequest.requestNumber,
+          operatorId,
+          ...(parsedScheduledDate
+            ? { scheduledDate: parsedScheduledDate }
+            : {}),
+        },
+      }),
+
+      createNotification({
+        recipientId: operatorId,
+        recipientRole: "operator",
+        type: "REQUEST_ASSIGNED",
+        title: "New pickup request assigned",
+        message: `Request ${wasteRequest.requestNumber} has been assigned to you.`,
+        link: "/operator/requests",
+        eventKey: `request-assigned:${id.toString()}`,
+        metadata: {
+          requestId: id.toString(),
+          requestNumber: wasteRequest.requestNumber,
+          customerId: wasteRequest.customerId,
+        },
+      }),
+    ]);
+
     res.status(200).json({
       success: true,
       message: "Request approved and operator assigned successfully.",
@@ -958,6 +1014,9 @@ export const reassignWasteRequestOperator = async (
       return;
     }
 
+    const previousOperatorId = wasteRequest.operatorId;
+    const operatorChanged = previousOperatorId !== operatorId;
+
     const result = await getWasteRequestCollection().updateOne(
       {
         _id: id,
@@ -985,6 +1044,66 @@ export const reassignWasteRequestOperator = async (
     const updatedRequest = await getWasteRequestCollection().findOne({
       _id: id,
     });
+
+    if (operatorChanged) {
+      const reassignmentEventKey =
+        `request-reassigned:${id.toString()}:${Date.now()}`;
+
+      const notifications: Promise<void>[] = [
+        createNotification({
+          recipientId: operatorId,
+          recipientRole: "operator",
+          type: "REQUEST_REASSIGNED",
+          title: "Pickup request assigned to you",
+          message: `Request ${wasteRequest.requestNumber} has been assigned to you.`,
+          link: "/operator/requests",
+          eventKey: reassignmentEventKey,
+          metadata: {
+            requestId: id.toString(),
+            requestNumber: wasteRequest.requestNumber,
+          },
+        }),
+
+        createNotification({
+          recipientId: wasteRequest.customerId,
+          recipientRole: "customer",
+          type: "REQUEST_REASSIGNED",
+          title: "Pickup operator updated",
+          message: `The operator assigned to your pickup request (${wasteRequest.requestNumber}) has been changed.`,
+          link: "/customer/dashboard/requests",
+          eventKey: reassignmentEventKey,
+          metadata: {
+            requestId: id.toString(),
+            requestNumber: wasteRequest.requestNumber,
+            operatorId,
+          },
+        }),
+      ];
+
+      if (
+        previousOperatorId &&
+        previousOperatorId !== operatorId
+      ) {
+        notifications.push(
+          createNotification({
+            recipientId: previousOperatorId,
+            recipientRole: "operator",
+            type: "REQUEST_REASSIGNED",
+            title: "Pickup request reassigned",
+            message: `Request ${wasteRequest.requestNumber} has been reassigned to another operator.`,
+            link: "/operator/requests",
+            eventKey: reassignmentEventKey,
+            metadata: {
+              requestId: id.toString(),
+              requestNumber: wasteRequest.requestNumber,
+              newOperatorId: operatorId,
+            },
+          })
+        );
+      }
+
+      await Promise.all(notifications);
+    }
 
     res.status(200).json({
       success: true,
@@ -1078,6 +1197,21 @@ export const rejectWasteRequest = async (
 
     const updatedRequest = await getWasteRequestCollection().findOne({
       _id: id,
+    });
+
+    await createNotification({
+      recipientId: updatedRequest!.customerId,
+      recipientRole: "customer",
+      type: "REQUEST_REJECTED",
+      title: "Pickup request rejected",
+      message: `Your pickup request (${updatedRequest!.requestNumber}) was rejected. Reason: ${rejectionReason.trim()}`,
+      link: "/customer/dashboard/requests",
+      eventKey: `request-rejected:${id.toString()}`,
+      metadata: {
+        requestId: id.toString(),
+        requestNumber: updatedRequest!.requestNumber,
+        rejectionReason: rejectionReason.trim(),
+      },
     });
 
     res.status(200).json({

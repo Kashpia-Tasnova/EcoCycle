@@ -7,8 +7,6 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import {
-  Activity,
-  Bell,
   Building2,
   Camera,
   Check,
@@ -37,6 +35,7 @@ import toast from "react-hot-toast";
 
 import { authClient } from "@/lib/auth-client";
 import { authenticatedFetch } from "@/lib/api";
+import NotificationCenter from "@/components/dashboard/notification-center";
 
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
@@ -297,7 +296,6 @@ export default function AdminProfilePage() {
   const [saving, setSaving] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
-  const [notificationOpen, setNotificationOpen] = useState(false);
 
   const loadProfile = useCallback(async () => {
     try {
@@ -602,66 +600,20 @@ export default function AdminProfilePage() {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-4">
-            {/* Notifications */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => {
-                  setNotificationOpen(!notificationOpen);
+            {/* Shared Notifications */}
+            <NotificationCenter
+              onOpenChange={(open) => {
+                if (open) {
                   setProfileMenuOpen(false);
-                }}
-                className="relative flex h-10 w-10 items-center justify-center rounded-xl text-[#64715b] transition hover:bg-[#f0f4eb]"
-                aria-label="Notifications"
-              >
-                <Bell size={19} />
-                <span className="absolute right-[9px] top-[8px] h-2 w-2 rounded-full border-2 border-white bg-[#b45309]" />
-              </button>
-
-              <AnimatePresence>
-                {notificationOpen && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: 8 }}
-                    className="absolute right-0 top-12 z-50 w-[280px] rounded-2xl border border-[#e9ede4] bg-white p-4 shadow-xl sm:w-[320px]"
-                  >
-                    <div className="flex items-center justify-between">
-                      <h3 className="text-sm font-bold text-[#284615]">
-                        Notifications
-                      </h3>
-                      <span className="rounded-full bg-[#f0f4eb] px-2 py-1 text-[10px] font-semibold text-[#536b42]">
-                        Updates
-                      </span>
-                    </div>
-
-                    <div className="mt-4 rounded-xl bg-[#f7f8f4] p-3">
-                      <div className="flex gap-3">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#e8f0e1] text-[#45652e]">
-                          <Activity size={17} />
-                        </div>
-                        <div>
-                          <p className="text-xs font-semibold text-[#34452c]">
-                            Stay updated
-                          </p>
-                          <p className="mt-1 text-xs leading-5 text-[#84907c]">
-                            Your EcoCycle administration updates will appear here.
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
+                }
+              }}
+            />
 
             {/* Profile Dropdown */}
             <div className="relative">
               <button
                 type="button"
-                onClick={() => {
-                  setProfileMenuOpen(!profileMenuOpen);
-                  setNotificationOpen(false);
-                }}
+                onClick={() => setProfileMenuOpen(!profileMenuOpen)}
                 className="flex items-center gap-2 rounded-xl p-1.5 transition hover:bg-[#f5f7f1] sm:gap-3"
               >
                 <Avatar
@@ -1123,25 +1075,24 @@ export default function AdminProfilePage() {
           )}
         </main>
 
-{/* Footer */}
-{/* Footer */}
-<footer className="mx-4 mt-5 grid grid-cols-1 items-center gap-3 border-t border-[#E8E6DC] bg-[#FAF9F4] pb-3 pt-5 text-center text-[11px] font-normal text-[#929589] sm:mx-6 sm:grid-cols-3 lg:mx-8">
-  <div className="hidden sm:block" />
+        {/* Footer */}
+        <footer className="mx-4 mt-5 grid grid-cols-1 items-center gap-3 border-t border-[#E8E6DC] bg-[#FAF9F4] pb-3 pt-5 text-center text-[11px] font-normal text-[#929589] sm:mx-6 sm:grid-cols-3 lg:mx-8">
+          <div className="hidden sm:block" />
 
-  <p className="text-center">
-    © {new Date().getFullYear()} EcoCycle. Building a cleaner tomorrow,
-    together.
-  </p>
+          <p className="text-center">
+            © {new Date().getFullYear()} EcoCycle. Building a cleaner tomorrow,
+            together.
+          </p>
 
-  <div className="flex justify-center sm:justify-end">
-    <Link
-      href="/"
-      className="text-[11px] font-normal text-[#929589] transition-colors hover:text-[#556349]"
-    >
-      Public Website
-    </Link>
-  </div>
-</footer>
+          <div className="flex justify-center sm:justify-end">
+            <Link
+              href="/"
+              className="text-[11px] font-normal text-[#929589] transition-colors hover:text-[#556349]"
+            >
+              Public Website
+            </Link>
+          </div>
+        </footer>
       </div>
     </div>
   );

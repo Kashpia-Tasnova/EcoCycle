@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -7,12 +6,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import {
-  Activity,
-  Bell,
   Camera,
   Check,
   ChevronDown,
-  ClipboardList,
   Clock3,
   ImagePlus,
   LayoutDashboard,
@@ -20,6 +16,8 @@ import {
   Loader2,
   LogOut,
   Menu,
+  PackageCheck,
+  Recycle,
   RefreshCw,
   Save,
   ShieldCheck,
@@ -31,6 +29,7 @@ import toast from "react-hot-toast";
 
 import { authClient } from "@/lib/auth-client";
 import { authenticatedFetch } from "@/lib/api";
+import NotificationCenter from "@/components/dashboard/notification-center";
 
 type OperatorProfile = {
   id: string;
@@ -73,12 +72,12 @@ const navigation = [
   {
     label: "My Assigned Requests",
     href: "/operator/requests",
-    icon: ClipboardList,
+    icon: PackageCheck,
   },
   {
     label: "Recycling Management",
     href: "/operator/recycling",
-    icon: Activity,
+    icon: Recycle,
   },
   {
     label: "My Profile",
@@ -109,7 +108,6 @@ export default function OperatorProfilePage() {
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
-  const [notificationOpen, setNotificationOpen] = useState(false);
 
   const [selectedImage, setSelectedImage] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
@@ -448,17 +446,15 @@ export default function OperatorProfilePage() {
     .join("")
     .toUpperCase();
 
-  const currentYear = new Date().getFullYear();
-
   return (
     <div className="min-h-screen bg-[#FAF9F4] text-[#1B1C19]">
-      {/* Mobile drawer backdrop */}
+      {/* Mobile sidebar */}
       <AnimatePresence>
         {mobileMenuOpen && (
           <>
             <motion.button
               type="button"
-              aria-label="Close navigation"
+              aria-label="Close navigation menu"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
@@ -467,17 +463,16 @@ export default function OperatorProfilePage() {
             />
 
             <motion.aside
-              initial={{ x: -300 }}
+              initial={{ x: -280 }}
               animate={{ x: 0 }}
-              exit={{ x: -300 }}
+              exit={{ x: -280 }}
               transition={{ duration: 0.25 }}
-              className="fixed inset-y-0 left-0 z-50 flex w-[280px] flex-col bg-white shadow-2xl lg:hidden"
+              className="fixed inset-y-0 left-0 z-50 flex w-[280px] flex-col bg-white px-5 py-7 shadow-2xl lg:hidden"
             >
               <SidebarContent
                 activeHref="/operator/profile"
                 onNavigate={() => setMobileMenuOpen(false)}
-                onLogout={handleLogout}
-                signingOut={signingOut}
+                mobile
               />
             </motion.aside>
           </>
@@ -485,12 +480,10 @@ export default function OperatorProfilePage() {
       </AnimatePresence>
 
       {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[260px] border-r border-[#EAEAE4] bg-white lg:flex lg:flex-col">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[260px] flex-col border-r border-[#E8E6DC] bg-white px-5 py-7 lg:flex">
         <SidebarContent
           activeHref="/operator/profile"
           onNavigate={() => setMobileMenuOpen(false)}
-          onLogout={handleLogout}
-          signingOut={signingOut}
         />
       </aside>
 
@@ -519,68 +512,19 @@ export default function OperatorProfilePage() {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3">
-            {/* Notifications */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => {
-                  setNotificationOpen((value) => !value);
+            <NotificationCenter
+              onOpenChange={(open) => {
+                if (open) {
                   setProfileMenuOpen(false);
-                }}
-                className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-[#EAEAE4] text-[#556349] transition hover:bg-[#F5F4EF]"
-                aria-label="Notifications"
-              >
-                <Bell size={19} />
-              </button>
-
-              <AnimatePresence>
-                {notificationOpen && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: 8 }}
-                    className="absolute right-0 top-12 z-50 w-[280px] rounded-2xl border border-[#EAEAE4] bg-white p-4 shadow-xl sm:w-[320px]"
-                  >
-                    <div className="mb-3 flex items-center justify-between">
-                      <h3 className="text-sm font-semibold text-[#284615]">
-                        Notifications
-                      </h3>
-
-                      <button
-                        type="button"
-                        onClick={() => setNotificationOpen(false)}
-                        className="text-[#85897E] hover:text-[#284615]"
-                        aria-label="Close notifications"
-                      >
-                        <X size={17} />
-                      </button>
-                    </div>
-
-                    <div className="rounded-xl bg-[#FAF9F4] p-4 text-center">
-                      <Bell
-                        size={22}
-                        className="mx-auto mb-2 text-[#8A967E]"
-                      />
-                      <p className="text-sm font-medium text-[#284615]">
-                        You&apos;re all caught up
-                      </p>
-                      <p className="mt-1 text-xs text-[#85897E]">
-                        New notifications will appear here.
-                      </p>
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
+                }
+              }}
+            />
 
             {/* Profile dropdown */}
             <div className="relative">
               <button
                 type="button"
-                onClick={() => {
-                  setProfileMenuOpen((value) => !value);
-                  setNotificationOpen(false);
-                }}
+                onClick={() => setProfileMenuOpen((value) => !value)}
                 className="flex items-center gap-2 rounded-xl border border-[#EAEAE4] p-1.5 pr-2 transition hover:bg-[#F5F4EF] sm:gap-3 sm:pr-3"
               >
                 <ProfileAvatar
@@ -1159,25 +1103,24 @@ export default function OperatorProfilePage() {
           )}
         </main>
 
+        {/* Footer */}
+        <footer className="mx-4 mt-5 grid grid-cols-1 items-center gap-3 border-t border-[#E8E6DC] bg-[#FAF9F4] pb-3 pt-5 text-center text-[11px] font-normal text-[#929589] sm:mx-6 sm:grid-cols-3 lg:mx-8">
+          <div className="hidden sm:block" />
 
-       {/* Footer */}
-<footer className="mx-4 mt-5 grid grid-cols-1 items-center gap-3 border-t border-[#E8E6DC] bg-[#FAF9F4] pb-3 pt-5 text-center text-[11px] font-normal text-[#929589] sm:mx-6 sm:grid-cols-3 lg:mx-8">
-  <div className="hidden sm:block" />
+          <p className="text-center">
+            © {new Date().getFullYear()} EcoCycle. Building a cleaner tomorrow,
+            together.
+          </p>
 
-  <p className="text-center">
-    © {new Date().getFullYear()} EcoCycle. Building a cleaner tomorrow,
-    together.
-  </p>
-
-  <div className="flex justify-center sm:justify-end">
-    <Link
-      href="/"
-      className="text-[11px] font-normal text-[#929589] transition-colors hover:text-[#556349]"
-    >
-      Public Website
-    </Link>
-  </div>
-</footer>
+          <div className="flex justify-center sm:justify-end">
+            <Link
+              href="/"
+              className="text-[11px] font-normal text-[#929589] transition-colors hover:text-[#556349]"
+            >
+              Public Website
+            </Link>
+          </div>
+        </footer>
       </div>
     </div>
   );
@@ -1186,44 +1129,59 @@ export default function OperatorProfilePage() {
 function SidebarContent({
   activeHref,
   onNavigate,
-  onLogout,
-  signingOut,
+  mobile = false,
 }: {
   activeHref: string;
   onNavigate: () => void;
-  onLogout: () => void;
-  signingOut: boolean;
+  mobile?: boolean;
 }) {
+  const logo = (
+    <Link
+      href="/"
+      onClick={onNavigate}
+      className={`flex items-center gap-3 ${mobile ? "" : "px-2"}`}
+    >
+      <Image
+        src="/images/ecocycle-logo.png"
+        alt="EcoCycle logo"
+        width={44}
+        height={44}
+        priority={!mobile}
+        className="h-11 w-11 object-contain"
+      />
+
+      <span
+        className={`text-xl font-extrabold text-[#284615] ${
+          mobile ? "" : "tracking-tight"
+        }`}
+      >
+        EcoCycle
+      </span>
+    </Link>
+  );
+
   return (
     <>
-      <div className="flex h-[76px] items-center border-b border-[#EAEAE4] px-6">
-        <Link
-          href="/operator/dashboard"
-          onClick={onNavigate}
-          className="flex items-center gap-3"
-        >
-          <Image
-            src="/images/ecocycle-logo.png"
-            alt="EcoCycle"
-            width={42}
-            height={42}
-            className="h-10 w-10 object-contain"
-            priority
-          />
-          <div>
-            <p className="text-lg font-bold tracking-tight text-[#284615]">
-              EcoCycle
-            </p>
-            <p className="text-[10px] font-medium tracking-wide text-[#85897E]">
-              OPERATOR WORKSPACE
-            </p>
-          </div>
-        </Link>
-      </div>
+      {mobile ? (
+        <div className="flex items-center justify-between">
+          {logo}
 
-      <div className="flex-1 overflow-y-auto px-4 py-6">
-        <p className="mb-3 px-3 text-[10px] font-bold uppercase tracking-[0.13em] text-[#A0A398]">
-          Workspace
+          <button
+            type="button"
+            onClick={onNavigate}
+            aria-label="Close menu"
+            className="rounded-lg p-2 text-[#62685A] hover:bg-[#F5F4EF]"
+          >
+            <X size={21} />
+          </button>
+        </div>
+      ) : (
+        logo
+      )}
+
+      <div className={mobile ? "mt-10" : "mb-3 mt-12"}>
+        <p className="mb-4 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-[#929589]">
+          Operator Workspace
         </p>
 
         <nav className="space-y-1.5">
@@ -1236,44 +1194,41 @@ function SidebarContent({
                 key={item.href}
                 href={item.href}
                 onClick={onNavigate}
-                className={`flex items-center gap-3 rounded-xl px-3 py-3 text-[13px] font-medium transition ${
+                className={`flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition ${
                   active
-                    ? "bg-[#EEF2E9] text-[#284615]"
-                    : "text-[#74796D] hover:bg-[#F5F4EF] hover:text-[#284615]"
+                    ? "bg-[#284615] text-white shadow-sm"
+                    : "text-[#62685A] hover:bg-[#F5F4EF] hover:text-[#284615]"
                 }`}
               >
-                <Icon
-                  size={18}
-                  className={
-                    active ? "text-[#284615]" : "text-[#8B9084]"
-                  }
-                />
-                <span>{item.label}</span>
+                <Icon size={18} />
+                {item.label}
 
-                {active && (
-                  <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[#556349]" />
+                {active && !mobile && (
+                  <span className="ml-auto h-1.5 w-1.5 rounded-full bg-white" />
                 )}
               </Link>
             );
           })}
         </nav>
-
-        <div className="my-6 border-t border-[#F0F0EB]" />
-
-        <div className="rounded-2xl bg-[#F5F4EF] p-4">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-[#556349]">
-            <Leaf size={18} />
-          </div>
-          <p className="mt-3 text-xs font-semibold text-[#284615]">
-            Making a difference
-          </p>
-          <p className="mt-1 text-[11px] leading-5 text-[#85897E]">
-            Every collection contributes to a cleaner and greener community.
-          </p>
-        </div>
       </div>
 
-   
+      {!mobile && (
+        <div className="mt-auto">
+          <div className="rounded-2xl bg-[#F5F4EF] p-4">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#E6EBDD] text-[#284615]">
+              <Leaf size={19} />
+            </div>
+
+            <p className="mt-3 text-sm font-bold text-[#284615]">
+              Every pickup makes a difference.
+            </p>
+
+            <p className="mt-1 text-xs leading-5 text-[#74796D]">
+              Collect responsibly and help build cleaner communities.
+            </p>
+          </div>
+        </div>
+      )}
     </>
   );
 }

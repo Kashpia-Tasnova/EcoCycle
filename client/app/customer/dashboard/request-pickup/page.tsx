@@ -10,7 +10,6 @@ import {
   Activity,
   ArrowLeft,
   ArrowRight,
-  Bell,
   CalendarDays,
   Check,
   CheckCircle2,
@@ -36,6 +35,7 @@ import toast from "react-hot-toast";
 
 import { authClient } from "@/lib/auth-client";
 import { authenticatedFetch } from "@/lib/api";
+import NotificationCenter from "@/components/dashboard/notification-center";
 
 interface CustomerProfile {
   id: string;
@@ -209,7 +209,6 @@ export default function RequestPickupPage() {
   const [profileError, setProfileError] = useState("");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
-  const [notificationsOpen, setNotificationsOpen] = useState(false);
 
   // Pickup form state
   const [categories, setCategories] = useState<WasteCategory[]>([]);
@@ -958,65 +957,20 @@ export default function RequestPickupPage() {
             </div>
 
             <div className="flex items-center gap-2 sm:gap-4">
-              {/* Notifications */}
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNotificationsOpen(!notificationsOpen);
+              {/* Shared notification center */}
+              <NotificationCenter
+                onOpenChange={(open) => {
+                  if (open) {
                     setProfileMenuOpen(false);
-                  }}
-                  aria-label="Notifications"
-                  className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-[#E8E6DC] bg-white text-[#556349] transition hover:border-[#C8D0BE] hover:text-[#284615]"
-                >
-                  <Bell size={19} />
-                </button>
-
-                <AnimatePresence>
-                  {notificationsOpen && (
-                    <motion.div
-                      initial={{ opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: 8 }}
-                      className="absolute right-0 top-14 z-50 w-[min(320px,calc(100vw-40px))] rounded-2xl border border-[#E8E6DC] bg-white p-4 shadow-xl"
-                    >
-                      <div className="flex items-center justify-between">
-                        <h3 className="font-bold text-[#1B1C19]">
-                          Notifications
-                        </h3>
-
-                        <span className="rounded-full bg-[#F5F4EF] px-2.5 py-1 text-[10px] font-semibold text-[#74796D]">
-                          0 new
-                        </span>
-                      </div>
-
-                      <div className="py-8 text-center">
-                        <Bell
-                          size={25}
-                          className="mx-auto text-[#A3A797]"
-                        />
-
-                        <p className="mt-3 text-sm font-semibold text-[#556349]">
-                          You&apos;re all caught up
-                        </p>
-
-                        <p className="mt-1 text-xs text-[#929589]">
-                          New updates will appear here.
-                        </p>
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
+                  }
+                }}
+              />
 
               {/* Profile dropdown */}
               <div className="relative">
                 <button
                   type="button"
-                  onClick={() => {
-                    setProfileMenuOpen(!profileMenuOpen);
-                    setNotificationsOpen(false);
-                  }}
+                  onClick={() => setProfileMenuOpen(!profileMenuOpen)}
                   aria-expanded={profileMenuOpen}
                   aria-label="Open profile menu"
                   className="flex items-center gap-2 rounded-xl p-1.5 transition hover:bg-[#F0EFE8] sm:gap-3"
@@ -2074,23 +2028,23 @@ export default function RequestPickupPage() {
             </form>
 
             {/* Exact same customer dashboard footer */}
-             <footer className="grid grid-cols-1 items-center gap-3 border-t border-[#E8E6DC] pb-3 pt-5 text-center text-[11px] font-normal text-[#929589] sm:grid-cols-3">
-                        <div className="hidden sm:block" />
-                      
-                        <p className="text-center">
-                          © {new Date().getFullYear()} EcoCycle. Building a cleaner tomorrow,
-                          together.
-                        </p>
-                      
-                        <div className="flex justify-center sm:justify-end">
-                          <Link
-                            href="/"
-                            className="text-[11px] font-normal text-[#929589] transition-colors hover:text-[#556349]"
-                          >
-                            Public Website
-                          </Link>
-                        </div>
-                      </footer>
+            <footer className="grid grid-cols-1 items-center gap-3 border-t border-[#E8E6DC] pb-3 pt-5 text-center text-[11px] font-normal text-[#929589] sm:grid-cols-3">
+              <div className="hidden sm:block" />
+
+              <p className="text-center">
+                © {new Date().getFullYear()} EcoCycle. Building a cleaner tomorrow,
+                together.
+              </p>
+
+              <div className="flex justify-center sm:justify-end">
+                <Link
+                  href="/"
+                  className="text-[11px] font-normal text-[#929589] transition-colors hover:text-[#556349]"
+                >
+                  Public Website
+                </Link>
+              </div>
+            </footer>
           </div>
         </main>
       </div>

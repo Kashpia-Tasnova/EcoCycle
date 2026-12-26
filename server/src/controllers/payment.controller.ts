@@ -1,4 +1,3 @@
-
 import type { Request, Response } from "express";
 import { ObjectId } from "mongodb";
 import Stripe from "stripe";
@@ -7,6 +6,10 @@ import stripe from "../config/stripe.js";
 import { getPaymentCollection } from "../repositories/payment.repository.js";
 import { getWasteRequestCollection } from "../repositories/waste-request.repository.js";
 import type { PaymentRecord } from "../types/payment.types.js";
+import {
+  createNotification,
+  notifyAdmins,
+} from "../services/notification.service.js";
 
 // -----------------------------------------------------------------------------
 // CREATE STRIPE CHECKOUT SESSION
@@ -161,7 +164,7 @@ export const createCheckoutSession = async (
       }
 
       // The old session is expired. Release its payment record.
-      await paymentCollection.updateOne(
+      const expiredPaymentUpdate = await paymentCollection.updateOne(
         {
           _id: existingPayment._id,
           status: "PENDING",
@@ -189,6 +192,25 @@ export const createCheckoutSession = async (
           },
         }
       );
+
+      // Stripe confirmed that the previous Checkout Session expired.
+      if (expiredPaymentUpdate.modifiedCount === 1) {
+        await createNotification({
+          recipientId: customerId,
+          recipientRole: "customer",
+          type: "PAYMENT_EXPIRED",
+          title: "Payment session expired",
+          message: `Your payment session for request ${existingPayment.requestNumber} has expired. You can start a new payment from your payment history.`,
+          link: "/customer/dashboard/payments",
+          eventKey: `payment-expired:${existingPayment._id?.toString()}`,
+          metadata: {
+            paymentId: existingPayment._id?.toString(),
+            requestId: requestObjectId.toString(),
+            requestNumber: existingPayment.requestNumber,
+            amount: existingPayment.amount,
+          },
+        });
+      }
     }
 
     // -------------------------------------------------------------------------
@@ -601,7 +623,43 @@ export const handleStripeWebhook = async (
       }
 
       // A previously successful webhook is safe to acknowledge.
+      // Notifications are also attempted here so a webhook retry can
+      // recover if notification creation previously failed.
       if (paymentRecord.status === "PAID") {
+        await Promise.all([
+          createNotification({
+            recipientId: paymentRecord.customerId,
+            recipientRole: "customer",
+            type: "PAYMENT_SUCCESS",
+            title: "Payment successful",
+            message: `Your payment of $${paymentRecord.amount.toFixed(2)} for request ${paymentRecord.requestNumber} was successful.`,
+            link: "/customer/dashboard/payments",
+            eventKey: `payment-success:${paymentObjectId.toString()}`,
+            metadata: {
+              paymentId: paymentObjectId.toString(),
+              requestId: paymentRecord.requestId.toString(),
+              requestNumber: paymentRecord.requestNumber,
+              amount: paymentRecord.amount,
+              currency: paymentRecord.currency,
+            },
+          }),
+          notifyAdmins({
+            type: "PAYMENT_SUCCESS",
+            title: "Payment received",
+            message: `Payment of $${paymentRecord.amount.toFixed(2)} received for request ${paymentRecord.requestNumber}.`,
+            link: "/admin/requests",
+            eventKey: `payment-success:${paymentObjectId.toString()}`,
+            metadata: {
+              paymentId: paymentObjectId.toString(),
+              requestId: paymentRecord.requestId.toString(),
+              requestNumber: paymentRecord.requestNumber,
+              customerId: paymentRecord.customerId,
+              amount: paymentRecord.amount,
+              currency: paymentRecord.currency,
+            },
+          }),
+        ]);
+
         res.status(200).json({
           received: true,
           message: "Payment was already processed.",
@@ -701,6 +759,42 @@ export const handleStripeWebhook = async (
           );
         }
       }
+
+      // Notify the customer and all administrators.
+      // The event key prevents duplicate notifications on Stripe retries.
+      await Promise.all([
+        createNotification({
+          recipientId: paymentRecord.customerId,
+          recipientRole: "customer",
+          type: "PAYMENT_SUCCESS",
+          title: "Payment successful",
+          message: `Your payment of $${paymentRecord.amount.toFixed(2)} for request ${paymentRecord.requestNumber} was successful.`,
+          link: "/customer/dashboard/payments",
+          eventKey: `payment-success:${paymentObjectId.toString()}`,
+          metadata: {
+            paymentId: paymentObjectId.toString(),
+            requestId: paymentRecord.requestId.toString(),
+            requestNumber: paymentRecord.requestNumber,
+            amount: paymentRecord.amount,
+            currency: paymentRecord.currency,
+          },
+        }),
+        notifyAdmins({
+          type: "PAYMENT_SUCCESS",
+          title: "Payment received",
+          message: `Payment of $${paymentRecord.amount.toFixed(2)} received for request ${paymentRecord.requestNumber}.`,
+          link: "/admin/requests",
+          eventKey: `payment-success:${paymentObjectId.toString()}`,
+          metadata: {
+            paymentId: paymentObjectId.toString(),
+            requestId: paymentRecord.requestId.toString(),
+            requestNumber: paymentRecord.requestNumber,
+            customerId: paymentRecord.customerId,
+            amount: paymentRecord.amount,
+            currency: paymentRecord.currency,
+          },
+        }),
+      ]);
     }
 
     // -------------------------------------------------------------------------
@@ -743,6 +837,47 @@ export const handleStripeWebhook = async (
           }
         );
       }
+
+      // This event is sent by Stripe only after an asynchronous
+      // payment attempt has been confirmed as failed.
+      if (
+        paymentRecord.status === "PENDING" ||
+        paymentRecord.status === "FAILED"
+      ) {
+        await Promise.all([
+          createNotification({
+            recipientId: paymentRecord.customerId,
+            recipientRole: "customer",
+            type: "PAYMENT_FAILED",
+            title: "Payment failed",
+            message: `Your payment for request ${paymentRecord.requestNumber} could not be completed. You can try again from your payment history.`,
+            link: "/customer/dashboard/payments",
+            eventKey: `payment-failed:${paymentObjectId.toString()}`,
+            metadata: {
+              paymentId: paymentObjectId.toString(),
+              requestId: paymentRecord.requestId.toString(),
+              requestNumber: paymentRecord.requestNumber,
+              amount: paymentRecord.amount,
+              currency: paymentRecord.currency,
+            },
+          }),
+          notifyAdmins({
+            type: "PAYMENT_FAILED",
+            title: "Payment failed",
+            message: `The payment for request ${paymentRecord.requestNumber} failed.`,
+            link: "/admin/requests",
+            eventKey: `payment-failed:${paymentObjectId.toString()}`,
+            metadata: {
+              paymentId: paymentObjectId.toString(),
+              requestId: paymentRecord.requestId.toString(),
+              requestNumber: paymentRecord.requestNumber,
+              customerId: paymentRecord.customerId,
+              amount: paymentRecord.amount,
+              currency: paymentRecord.currency,
+            },
+          }),
+        ]);
+      }
     }
 
     // -------------------------------------------------------------------------
@@ -780,6 +915,29 @@ export const handleStripeWebhook = async (
             },
           }
         );
+      }
+
+      // Notify the customer that the Checkout Session expired.
+      if (
+        paymentRecord.status === "PENDING" ||
+        paymentRecord.status === "CANCELLED"
+      ) {
+        await createNotification({
+          recipientId: paymentRecord.customerId,
+          recipientRole: "customer",
+          type: "PAYMENT_EXPIRED",
+          title: "Payment session expired",
+          message: `Your payment session for request ${paymentRecord.requestNumber} has expired. You can start a new payment from your payment history.`,
+          link: "/customer/dashboard/payments",
+          eventKey: `payment-expired:${paymentObjectId.toString()}`,
+          metadata: {
+            paymentId: paymentObjectId.toString(),
+            requestId: paymentRecord.requestId.toString(),
+            requestNumber: paymentRecord.requestNumber,
+            amount: paymentRecord.amount,
+            currency: paymentRecord.currency,
+          },
+        });
       }
     }
 

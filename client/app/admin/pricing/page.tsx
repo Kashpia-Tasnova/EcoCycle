@@ -8,7 +8,6 @@ import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import {
   Activity,
-  Bell,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -34,6 +33,7 @@ import toast from "react-hot-toast";
 
 import { authClient } from "@/lib/auth-client";
 import { authenticatedFetch } from "@/lib/api";
+import NotificationCenter from "@/components/dashboard/notification-center";
 
 interface AdminProfile {
   id: string;
@@ -430,7 +430,6 @@ export default function AdminPricingPage() {
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
-  const [notificationsOpen, setNotificationsOpen] = useState(false);
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
@@ -873,47 +872,14 @@ export default function AdminPricingPage() {
             </div>
 
             <div className="flex items-center gap-2 sm:gap-4">
-              {/* Notifications */}
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNotificationsOpen(!notificationsOpen);
+              {/* Shared Notifications */}
+              <NotificationCenter
+                onOpenChange={(open) => {
+                  if (open) {
                     setProfileMenuOpen(false);
-                  }}
-                  aria-label="Notifications"
-                  aria-expanded={notificationsOpen}
-                  className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E8E6DC] bg-white text-[#556349] transition hover:border-[#C8D0BE] hover:text-[#284615]"
-                >
-                  <Bell size={18} />
-                </button>
-
-                <AnimatePresence>
-                  {notificationsOpen && (
-                    <motion.div
-                      initial={{ opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: 8 }}
-                      className="absolute right-0 top-14 z-50 w-[min(320px,calc(100vw-40px))] rounded-2xl border border-[#E8E6DC] bg-white p-4 shadow-xl"
-                    >
-                      <h3 className="font-bold text-[#1B1C19]">
-                        Notifications
-                      </h3>
-
-                      <div className="py-8 text-center">
-                        <Bell size={25} className="mx-auto text-[#A3A797]" />
-                        <p className="mt-3 text-sm font-semibold text-[#556349]">
-                          Notification center
-                        </p>
-                        <p className="mt-1 text-xs leading-5 text-[#929589]">
-                          Notifications will appear here once the notification
-                          service is connected.
-                        </p>
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
+                  }
+                }}
+              />
 
               {/* Admin profile */}
               <div className="relative">
@@ -921,7 +887,6 @@ export default function AdminPricingPage() {
                   type="button"
                   onClick={() => {
                     setProfileMenuOpen(!profileMenuOpen);
-                    setNotificationsOpen(false);
                   }}
                   aria-expanded={profileMenuOpen}
                   aria-label="Open admin profile menu"
@@ -1319,23 +1284,24 @@ export default function AdminPricingPage() {
               </div>
             </motion.section>
 
-         <footer className="grid grid-cols-1 items-center gap-3 border-t border-[#E8E6DC] pb-3 pt-5 text-center text-[11px] font-normal text-[#929589] sm:grid-cols-3">
-  <div className="hidden sm:block" />
+            {/* Footer */}
+            <footer className="grid grid-cols-1 items-center gap-3 border-t border-[#E8E6DC] pb-3 pt-5 text-center text-[11px] font-normal text-[#929589] sm:grid-cols-3">
+              <div className="hidden sm:block" />
 
-  <p className="text-center">
-    © {new Date().getFullYear()} EcoCycle. Building a cleaner tomorrow,
-    together.
-  </p>
+              <p className="text-center">
+                © {new Date().getFullYear()} EcoCycle. Building a cleaner
+                tomorrow, together.
+              </p>
 
-  <div className="flex justify-center sm:justify-end">
-    <Link
-      href="/"
-      className="text-[11px] font-normal text-[#929589] transition-colors hover:text-[#556349]"
-    >
-      Public Website
-    </Link>
-  </div>
-</footer>
+              <div className="flex justify-center sm:justify-end">
+                <Link
+                  href="/"
+                  className="text-[11px] font-normal text-[#929589] transition-colors hover:text-[#556349]"
+                >
+                  Public Website
+                </Link>
+              </div>
+            </footer>
           </div>
         </main>
       </div>
